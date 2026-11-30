@@ -44,10 +44,12 @@ public:
 private:
     static void* entry(void* self);
     void loop();
-    void handleClient(s32 fd, const std::string& peerIp);
+    void handleClient(s32 fd, const std::string& peerIp, u32 peerAddr);
     void sendLine(s32 fd, std::string_view line);
     bool openPasv(s32& pasvFd, u16& outPort);
-    s32 acceptPasv(s32& pasvFd);
+    // Accepts the data connection only from the control connection's peer (network byte order).
+    s32 acceptPasv(s32& pasvFd, u32 peerAddr);
+    void markDirty();
     void setTransferState(bool active, std::string op, std::string path, u64 bytes);
     void log(std::string line);
 
@@ -58,6 +60,7 @@ private:
     std::string user_;
     std::string pass_;
     std::vector<FtpMount> mounts_;
+    FtpLoginGuard guard_;  // server thread only; failed logins count across connections
     FtpStatus status_;
     std::vector<std::string> logLines_;
 };

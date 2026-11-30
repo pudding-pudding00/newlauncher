@@ -38,6 +38,35 @@ void removeTree(FileSystem& fs, std::string_view dir) {
     (void)fs.removeFile(dir);
 }
 
+constexpr int kMaxMergeDepth = 16;
+
+// Moves everything below `from` that `to` does not have yet into `to` (same relative path), so an update keeps
+// settings and saves that homebrew stores in its own folder. True when nothing had to stay behind in `from`.
+bool moveMissing(FileSystem& fs, const std::string& from, const std::string& to, int depth) {
+    if (depth > kMaxMergeDepth) return false;
+    auto listed = fs.list(from);
+    if (!listed.isOk()) return true;
+    auto present = fs.list(to);
+    if (!present.isOk()) return false;
+    bool all = true;
+    for (const DirEntry& e : listed.value()) {
+        const std::string src = joinPath(from, e.name);
+        const std::string dst = joinPath(to, e.name);
+        const DirEntry* have = nullptr;
+        for (const DirEntry& p : present.value())
+            if (p.name == e.name) have = &p;
+        if (have == nullptr) {
+            all = fs.renameFile(src, dst).isOk() && all;
+        } else if (e.isDir && have->isDir) {
+            all = moveMissing(fs, src, dst, depth + 1) && all;
+        } else if (e.isDir != have->isDir) {
+            all = false;  // file and folder of the same name: keep the old one in .old
+        }
+        // Same file in both: the archive's version wins.
+    }
+    return all;
+}
+
 }  // namespace
 
 Result<WiiloadZipPlan> inspectWiiloadZip(std::span<const u8> zipBytes) {
@@ -142,7 +171,17 @@ Result<std::string> installWiiloadZip(FileSystem& fs, std::span<const u8> zipByt
     const std::string oldDir = finalDir + ".old";
 
     removeTree(fs, tmpDir);
-    removeTree(fs, oldDir);
+    // A .old folder means an earlier install stopped half way; it may hold the user's files. Bring them back first
+    // instead of deleting them.
+    if (fs.list(oldDir).isOk()) {
+        if (fs.list(finalDir).isOk()) {
+            if (!moveMissing(fs, oldDir, finalDir, 0))
+                return R::err({ErrorCode::IoError, "wiiload zip: could not merge leftover " + oldDir});
+            removeTree(fs, oldDir);
+        } else if (auto back = fs.renameFile(oldDir, finalDir); !back.isOk()) {
+            return R::err(back.error());
+        }
+    }
 
     auto mk = fs.makeDirs(tmpDir);
     if (!mk.isOk()) return R::err(mk.error());
@@ -189,7 +228,9 @@ Result<std::string> installWiiloadZip(FileSystem& fs, std::span<const u8> zipByt
         removeTree(fs, tmpDir);
         return R::err(mvNew.error());
     }
-    if (hadExisting) {
+    // Files the archive does not contain (settings, saves) move over from the previous version. Anything that could
+    // not be moved stays in .old; the next install merges it again.
+    if (hadExisting && moveMissing(fs, oldDir, finalDir, 0)) {
         removeTree(fs, oldDir);
     }
 

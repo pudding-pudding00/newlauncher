@@ -55,8 +55,11 @@ inline std::vector<u8> buildU8(const std::vector<FstSpec>& root) {
         putBe32(out, 0x20 + i * 12 + 4, nodes[i].w1);
         putBe32(out, 0x20 + i * 12 + 8, nodes[i].w2);
     }
-    std::memcpy(out.data() + 0x20 + nodes.size() * 12, names.data(), names.size());
-    for (auto& [idx, data] : files) std::memcpy(out.data() + nodes[idx].w1, data->data(), data->size());
+    if (!names.empty()) std::memcpy(out.data() + 0x20 + nodes.size() * 12, names.data(), names.size());
+    for (auto& [idx, data] : files) {
+        // An empty file has no data pointer; memcpy with nullptr is undefined even for 0 bytes.
+        if (!data->empty()) std::memcpy(out.data() + nodes[idx].w1, data->data(), data->size());
+    }
     return out;
 }
 

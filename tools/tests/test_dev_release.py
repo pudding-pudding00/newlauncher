@@ -16,28 +16,52 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import dev_release  # noqa: E402
 
 
-class NextDevVersionTest(unittest.TestCase):
-    def test_first_release_is_0_0_1(self):
-        self.assertEqual(dev_release.next_dev_version([]), "0.0.1")
+class ProjectVersionTest(unittest.TestCase):
+    def test_reads_the_cmake_project_version(self):
+        text = "cmake_minimum_required(VERSION 3.20)\nproject(newlauncher VERSION 0.1.0 LANGUAGES C CXX)\n"
+        self.assertEqual(dev_release.project_version(text), (0, 1, 0))
 
-    def test_counts_up_from_the_newest_dev_tag(self):
-        self.assertEqual(dev_release.next_dev_version(["dev-0.0.1", "dev-0.0.2"]), "0.0.3")
+    def test_cmake_lists_without_a_version_is_an_error(self):
+        with self.assertRaises(ValueError):
+            dev_release.project_version("project(newlauncher LANGUAGES C CXX)\n")
+
+    def test_matches_the_repository(self):
+        # release.yml and make_release.py read the same line; the parser must understand the real file.
+        text = (dev_release.REPO_ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
+        self.assertEqual(len(dev_release.project_version(text)), 3)
+
+
+class NextDevVersionTest(unittest.TestCase):
+    def test_first_release_of_a_line_takes_the_project_patch(self):
+        self.assertEqual(dev_release.next_dev_version([], (0, 0, 1)), "0.0.1")
+        # The commit that sets 0.1.0 is dev-0.1.0, the same version as the v0.1.0 release of that commit.
+        self.assertEqual(dev_release.next_dev_version(["dev-0.0.4"], (0, 1, 0)), "0.1.0")
+
+    def test_counts_up_from_the_newest_dev_tag_of_the_line(self):
+        self.assertEqual(dev_release.next_dev_version(["dev-0.0.1", "dev-0.0.2"], (0, 0, 1)), "0.0.3")
+        self.assertEqual(dev_release.next_dev_version(["dev-0.0.4", "dev-0.1.0"], (0, 1, 0)), "0.1.1")
+
+    def test_a_higher_project_patch_wins(self):
+        self.assertEqual(dev_release.next_dev_version(["dev-0.1.0", "dev-0.1.1"], (0, 1, 5)), "0.1.5")
 
     def test_compares_numbers_not_text(self):
-        self.assertEqual(dev_release.next_dev_version(["dev-0.0.9", "dev-0.0.10", "dev-0.0.2"]), "0.0.11")
+        tags = ["dev-0.0.9", "dev-0.0.10", "dev-0.0.2"]
+        self.assertEqual(dev_release.next_dev_version(tags, (0, 0, 1)), "0.0.11")
 
-    def test_ignores_tags_that_are_not_dev_releases(self):
-        tags = ["v1.0.0", "v0.0.7", "dev-0.0.1-rc1", "dev-0.1.0", "dev-0.0.2"]
-        self.assertEqual(dev_release.next_dev_version(tags), "0.0.3")
+    def test_ignores_tags_that_are_not_dev_releases_or_of_another_line(self):
+        tags = ["v1.0.0", "v0.0.7", "dev-0.0.1-rc1", "dev-0.1.0", "dev-1.0.3", "dev-0.0.2"]
+        self.assertEqual(dev_release.next_dev_version(tags, (0, 0, 1)), "0.0.3")
 
 
 class ResolveVersionTest(unittest.TestCase):
     def test_commit_that_already_has_a_dev_tag_keeps_its_number(self):
         # A re-run of the publish job for the same merge must not publish it again under a new number.
-        self.assertEqual(dev_release.resolve_version(["dev-0.0.1", "dev-0.0.2"], ["dev-0.0.2"]), "0.0.2")
+        tags = ["dev-0.0.1", "dev-0.0.2"]
+        self.assertEqual(dev_release.resolve_version(tags, ["dev-0.0.2"], (0, 0, 1)), "0.0.2")
+        self.assertEqual(dev_release.resolve_version(["dev-0.1.0"], ["dev-0.1.0"], (0, 1, 0)), "0.1.0")
 
     def test_untagged_commit_gets_the_next_number(self):
-        self.assertEqual(dev_release.resolve_version(["dev-0.0.1"], []), "0.0.2")
+        self.assertEqual(dev_release.resolve_version(["dev-0.0.1"], [], (0, 0, 1)), "0.0.2")
 
 
 class RepositoryTest(unittest.TestCase):
@@ -47,7 +71,7 @@ class RepositoryTest(unittest.TestCase):
         self.git("init", "-q")
         self.git("config", "user.email", "test@example.invalid")
         self.git("config", "user.name", "test")
-        self.git("commit", "-q", "--allow-empty", "-m", "first")
+        self.commit_version("0.0.1", "first")
         self.git("tag", "dev-0.0.1")
         self.git("commit", "-q", "--allow-empty", "-m", "second")
         self.git("tag", "dev-0.0.2")
@@ -61,8 +85,16 @@ class RepositoryTest(unittest.TestCase):
         return subprocess.run(["git", "-C", str(self.root), *args], check=True,
                               capture_output=True, text=True).stdout.strip()
 
+    def commit_version(self, version, message):
+        cmake = self.root / "CMakeLists.txt"
+        cmake.write_text(f"cmake_minimum_required(VERSION 3.20)\nproject(newlauncher VERSION {version} LANGUAGES C)\n",
+                         encoding="utf-8")
+        self.git("add", "CMakeLists.txt")
+        self.git("commit", "-q", "-m", message)
+
     def test_repo_dev_tags_lists_only_dev_releases(self):
-        self.assertEqual(dev_release.repo_dev_tags(self.root), ["dev-0.0.1", "dev-0.0.2"])
+        self.git("tag", "dev-0.1.0")
+        self.assertEqual(dev_release.repo_dev_tags(self.root), ["dev-0.0.1", "dev-0.0.2", "dev-0.1.0"])
 
     def test_untagged_head_gets_the_next_number(self):
         self.assertEqual(dev_release.version_for_rev(self.root, "HEAD"), "0.0.3")
@@ -71,12 +103,29 @@ class RepositoryTest(unittest.TestCase):
         self.git("tag", "dev-0.0.3")
         self.assertEqual(dev_release.version_for_rev(self.root, "HEAD"), "0.0.3")
 
+    def test_a_new_minor_version_starts_a_new_line(self):
+        self.commit_version("0.1.0", "bump")
+        self.assertEqual(dev_release.version_for_rev(self.root, "HEAD"), "0.1.0")
+        self.git("tag", "dev-0.1.0")
+        self.git("commit", "-q", "--allow-empty", "-m", "after the release")
+        self.assertEqual(dev_release.version_for_rev(self.root, "HEAD"), "0.1.1")
+        # An older commit is numbered by the version it set, not by the working tree.
+        self.assertEqual(dev_release.version_for_rev(self.root, "HEAD~2"), "0.0.3")
+
     def test_cli_prints_the_next_version(self):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             rc = dev_release.main(["next-version", "--root", str(self.root)])
         self.assertEqual(rc, 0)
         self.assertEqual(out.getvalue(), "0.0.3\n")
+
+    def test_cli_fails_without_a_project_version(self):
+        (self.root / "CMakeLists.txt").write_text("project(newlauncher LANGUAGES C)\n", encoding="utf-8")
+        self.git("commit", "-q", "-am", "no version")
+        with contextlib.redirect_stderr(io.StringIO()) as err, contextlib.redirect_stdout(io.StringIO()):
+            rc = dev_release.main(["next-version", "--root", str(self.root)])
+        self.assertEqual(rc, 2)
+        self.assertIn("no project(newlauncher VERSION", err.getvalue())
 
 
 class PackageVersionTest(unittest.TestCase):

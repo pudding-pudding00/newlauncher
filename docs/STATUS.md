@@ -1,6 +1,6 @@
 # Project Status
 
-Last updated: 2026-11-27. All planned milestones through **M29** (Cloud Saves with Google Drive, OneDrive, and Dropbox + pairing page, QR encoder, extended keyboard, cover ordering/batching, and taskbar pointer UX) are implemented and merged into `main`. Hardware acceptance for M21–M29 is still open. Agent rules live in [AGENTS.md](../AGENTS.md).
+Last updated: 2026-11-30. Current version: **0.1.0**. All planned milestones through **M34** (UNLA channel and Priiloader autostart, wiiload receiver, FTP transfer, libwiitls v1.1.1, code-scanning fixes) are implemented and merged into `main`. Hardware acceptance for M21–M29 is still open. Agent rules live in [AGENTS.md](../AGENTS.md).
 
 ## Completed Milestones
 
@@ -25,15 +25,21 @@ Last updated: 2026-11-27. All planned milestones through **M29** (Cloud Saves wi
 | M28 | OneDrive (Graph AppFolder), provider switching, "Sync all", sign-out with token revocation | #47 |
 | M29 | Dropbox (PKCE), LAN pairing page (HTTP port 4301), QR encoder, layered 128-char keyboard | #48, #49 |
 | – | Cover top-to-bottom FIFO loading, 6x `.tex` batching, Favorites/Recent priority; taskbar pointer & placeholder fixes | #50, #51, #52, #53 |
-| – | `wii_tls` switched to the public **libwiitls v1.0.0** (`pudding-pudding00/libwiitls`, Mbed TLS 4.1.2 LTS, HTTP/2) | this PR |
-| – | `wii_tls` updated to **libwiitls v1.0.1** (bundled zlib 1.4 for gzip, no API change) | this PR |
+| – | `wii_tls` switched to the public **libwiitls v1.0.0** (`pudding-pudding00/libwiitls`, Mbed TLS 4.1.2 LTS, HTTP/2) | – |
+| – | `wii_tls` updated to **libwiitls v1.0.1** (bundled zlib 1.4 for gzip, no API change) | – |
+| M30 | UNLA channel (`tools/build_channel.py`), Priiloader autostart, System Menu exit | #10 |
+| M31 | wiiload receiver (port 4299) with DOL launch and ZIP install | #8 |
+| M32 | FTP file transfer (PIN login, passive mode) | #9 |
+| M33 | `wii_tls` updated to **libwiitls v1.1.1**, isolated Dolphin dev TLS, release guard | #11, #12 |
+| M34 | Code-scanning fixes | #7 |
+| – | **v0.1.0**: review fixes (FTP login lockout, PASV peer check and safe uploads, wiiload hold/teardown and PIN gate, ZIP installs that keep existing files, channel staging with banner), dev releases follow the project version | this PR |
 
-CI (`.github/workflows/build.yml`) builds Wii DOLs with and without TLS and runs all host and Python tool tests. Every merge into `main` publishes a development release `dev-0.0.N` (`.github/workflows/dev-release.yml`, numbered from 0.0.1).
+CI (`.github/workflows/build.yml`) builds Wii DOLs with and without TLS and runs all host and Python tool tests. Every merge into `main` publishes a development pre-release `dev-X.Y.N` in the line of the project version (`.github/workflows/dev-release.yml`); stable versions are tagged `vX.Y.Z` (`.github/workflows/release.yml`).
 
 ## Open Items
 
 ### 1. Hardware Acceptance on Real Wii
-- **M20:** R1–R6, F1, U2 **passed** ([acceptance/m20-wii.md](acceptance/m20-wii.md)). **U1** (GitHub Release self-update) can now run against the development releases (`dev-0.0.N`); not yet checked on the Wii.
+- **M20:** R1–R6, F1, U2 **passed** ([acceptance/m20-wii.md](acceptance/m20-wii.md)). **U1** (GitHub Release self-update) runs against the stable releases (`vX.Y.Z`, starting with v0.1.0); not yet checked on the Wii.
 - **M11–M19, M21–M29, and v1/M7 ([hardware-acceptance.md](hardware-acceptance.md)):** Formal checklists remain open (unchecked).
 - **M26 Spike S1 (real hardware, read-only check done):** Opening the Save Manager scene on a Wii game (`RUUE01`) under stock IOS 58 with AHBPROT off succeeded (`nand:/title/00010000/.../data` opened without "NAND locked"). Actual NAND write/restore remains untested on hardware (ask user and recommend BootMii NAND backup first).
 - **M27–M29 Cloud:** Requires user-provided OAuth app credentials in `sd:/newlauncher/config.ini` (see [cloud-setup.md](cloud-setup.md)).

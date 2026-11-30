@@ -19,8 +19,8 @@ constexpr u8 kPriority = 40;
 constexpr s32 kSliceMs = 100;
 constexpr u32 kIosNonBlock = 4;
 constexpr u32 kPollIn = 0x0001;
-constexpr u64 kHeaderTimeoutMs = 10000;
-constexpr u64 kPayloadTimeoutMs = 30000;
+constexpr u64 kHeaderIdleMs = 10000;
+constexpr u64 kPayloadIdleMs = 30000;
 constexpr std::size_t kChunkBytes = 16 * 1024;
 
 std::string formatIpv4(u32 netOrderIp) {
@@ -99,9 +99,16 @@ void* WiiloadServer::entry(void* self) {
     return nullptr;
 }
 
-bool WiiloadServer::readExact(s32 fd, u8* dst, std::size_t n, u64 timeoutMs) {
+bool WiiloadServer::hasPending() {
+    LWP_MutexLock(mutex_);
+    const bool p = pending_.has_value();
+    LWP_MutexUnlock(mutex_);
+    return p;
+}
+
+bool WiiloadServer::readExact(s32 fd, u8* dst, std::size_t n, u64 idleMs) {
     std::size_t got = 0;
-    const u64 deadline = NetService::clockMs() + timeoutMs;
+    u64 deadline = NetService::clockMs() + idleMs;
     while (got < n && !stop_) {
         const u64 now = NetService::clockMs();
         if (now >= deadline) return false;
@@ -114,6 +121,7 @@ bool WiiloadServer::readExact(s32 fd, u8* dst, std::size_t n, u64 timeoutMs) {
         const s32 r = net_read(fd, dst + got, want);
         if (r > 0) {
             got += static_cast<std::size_t>(r);
+            deadline = NetService::clockMs() + idleMs;  // data arrived: the idle clock starts again
         } else if (r == 0) {
             return false;
         } else if (r != -EAGAIN && r != -EWOULDBLOCK) {
@@ -125,7 +133,7 @@ bool WiiloadServer::readExact(s32 fd, u8* dst, std::size_t n, u64 timeoutMs) {
 
 void WiiloadServer::serve(s32 fd, const std::string& senderIp) {
     u8 hdrBuf[kWiiloadHeaderBytes]{};
-    if (!readExact(fd, hdrBuf, sizeof hdrBuf, kHeaderTimeoutMs)) {
+    if (!readExact(fd, hdrBuf, sizeof hdrBuf, kHeaderIdleMs)) {
         log("NL_WIILOAD reject header_timeout");
         return;
     }
@@ -136,18 +144,19 @@ void WiiloadServer::serve(s32 fd, const std::string& senderIp) {
     }
 
     std::vector<u8> raw(hdr.value().compSize);
-    if (!readExact(fd, raw.data(), raw.size(), kPayloadTimeoutMs)) {
+    if (!readExact(fd, raw.data(), raw.size(), kPayloadIdleMs)) {
         log("NL_WIILOAD reject payload_timeout");
         return;
     }
 
     std::vector<u8> rawArgs(hdr.value().argsLen);
-    if (!rawArgs.empty() && !readExact(fd, rawArgs.data(), rawArgs.size(), kHeaderTimeoutMs)) {
+    if (!rawArgs.empty() && !readExact(fd, rawArgs.data(), rawArgs.size(), kHeaderIdleMs)) {
         log("NL_WIILOAD reject args_timeout");
         return;
     }
 
     auto decoded = decodeWiiloadPayload(hdr.value(), raw);
+    std::vector<u8>().swap(raw);  // the compressed copy is no longer needed: free it before handing the payload on
     if (!decoded.isOk()) {
         log("NL_WIILOAD reject " + decoded.error().context);
         return;
@@ -209,8 +218,16 @@ void WiiloadServer::loop() {
         socklen_t len = sizeof peer;
         const s32 fd = net_accept(listen_, reinterpret_cast<sockaddr*>(&peer), &len);
         if (fd < 0) continue;
+        if (hold_ || hasPending()) {
+            // An earlier payload still waits for the main thread: never buffer a second one next to it.
+            net_close(fd);
+            log("NL_WIILOAD reject busy");
+            continue;
+        }
         net_fcntl(fd, F_SETFL, kIosNonBlock);
+        receiving_ = true;
         serve(fd, formatIpv4(peer.sin_addr.s_addr));
+        receiving_ = false;
         net_close(fd);
     }
     if (listen_ >= 0) net_close(listen_);

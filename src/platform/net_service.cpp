@@ -312,7 +312,8 @@ void NetService::probeWifi(WifiProbeKind kind) {
     const bool limited = snap_.status == WifiStatus::Limited;
     LWP_MutexUnlock(mutex_);
     const u64 now = clockMs();
-    if (limited && (lastLimitedReinitMs_ == 0 || now - lastLimitedReinitMs_ >= kLimitedReinitMs)) {
+    if (limited && !holdConnections_ &&
+        (lastLimitedReinitMs_ == 0 || now - lastLimitedReinitMs_ >= kLimitedReinitMs)) {
         lastLimitedReinitMs_ = now;  // höchstens einmal je Minute, falls der Router Port 80 nur filtert
         tearDown();
         if (bringUp(WifiProbeKind::Background)) checkGateway();

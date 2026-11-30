@@ -33,6 +33,9 @@ public:
     void requestReconnect();
     // Statuscheck angefordert oder läuft gerade.
     bool probePending() const;
+    // While true (FTP, wiiload or remote control holds a connection), a "Limited" result never tears the network
+    // down: that would close the other threads' sockets. A lost IP address still rebuilds it.
+    void setHoldConnections(bool hold) { holdConnections_ = hold; }
     // M25: Stand für Anzeige und Info-Fenster; Zeiten in clockMs().
     WifiSnapshot snapshot() const;
     static u64 clockMs();
@@ -73,6 +76,7 @@ private:
     WifiSnapshot snap_;  // nur unter mutex_; der Netz-Thread schreibt
     volatile u8 wifi_ = static_cast<u8>(WifiStatus::Connecting);
     volatile bool netUp_ = false;
+    volatile bool holdConnections_ = false;
     volatile s32 netCode_ = 0;
     volatile bool tlsUp_ = false;
     bool tlsTried_ = false;

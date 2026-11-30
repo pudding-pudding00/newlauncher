@@ -19,3 +19,6 @@ __pycache__/
 *.gba
 !tests/fixtures/**
 .cache/
+
+# Written by the zip_writer host test when it runs outside build/host
+zip_writer_sample.zip

@@ -1,9 +1,10 @@
 name: dev-release
 
-# Every merge into main publishes a development release numbered 0.0.N, where N is one above the newest dev-0.0.* tag
-# (the first one is 0.0.1). The publish job tags the merge commit dev-0.0.N and creates the GitHub release with the
-# release ZIP (SD card), the bare DOL (wiiload), update.ini and SHA256SUMS. update.ini is the manifest of the launcher's
-# self-update, which reads the "latest" release: the newest development release is the one installed launchers offer.
+# Every merge into main publishes a development release X.Y.N in the line of the project version X.Y.Z (CMakeLists.txt):
+# N = max(Z, newest dev-X.Y.* patch + 1), so the commit that sets a new version is numbered like that version. The
+# publish job tags the merge commit dev-X.Y.N and creates a GitHub pre-release with the release ZIP (SD card), the bare
+# DOL (wiiload), update.ini and SHA256SUMS. The launcher's self-update reads the "latest" release, which is never a
+# pre-release: installed launchers are offered the stable vX.Y.Z releases (release.yml), not these builds.
 # Pull requests run the same build as a dry run and publish nothing.
 
 on:
@@ -28,7 +29,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0   # all tags: the number follows the newest dev-0.0.* tag
+          fetch-depth: 0   # all tags: the number follows the newest dev-X.Y.* tag
       - name: Install tools
         run: |
           command -v cmake || (apt-get update && apt-get install -y --no-install-recommends cmake)
@@ -93,9 +94,9 @@ jobs:
             "Development build of newlauncher from the merge commit \`$GITHUB_SHA\`, numbered automatically." \
             "- **SD card:** unzip \`newlauncher-$VER.zip\` into the root of the card. It contains \`apps/newlauncher/\`." \
             "- **wiiload:** \`python tools/wii_deploy.py --wiiload <wii-ip> --dol newlauncher-$VER.dol\`, or any wiiload tool with the \`.dol\`." \
-            "- **Self-update:** installed launchers offer this build in their self-update, as it is the latest release." \
+            "- **Self-update:** this is a pre-release; the launcher's self-update offers only the stable releases." \
             "- Check the files against \`SHA256SUMS\` after downloading." > notes.md
           gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$TAG" \
             -f target_commitish="$GITHUB_SHA" --jq .body >> notes.md
-          gh release create "$TAG" out/* --target "$GITHUB_SHA" \
+          gh release create "$TAG" out/* --target "$GITHUB_SHA" --prerelease \
             --title "newlauncher $VER (development)" --notes-file notes.md

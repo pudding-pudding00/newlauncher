@@ -8,6 +8,7 @@
 #include <cstring>
 #include <ctime>
 
+#include "core/forwarder_plan.hpp"
 #include "core/sha256.hpp"
 
 namespace nl::platform {
@@ -61,9 +62,9 @@ std::optional<WiiParental> readWiiParental() {
 }
 
 void writePriiloaderSystemMenuMagic() {
-    auto* magic = reinterpret_cast<volatile u32*>(0x8132FFFB);
-    *magic = 0x50756E65u;  // "Pune"
-    DCFlushRange(reinterpret_cast<void*>(0x8132FFE0), 64);
+    auto* magic = reinterpret_cast<volatile u32*>(kPriiloaderMagicAddr);
+    *magic = kPriiloaderSystemMenuMagic;  // "Pune"
+    DCFlushRange(reinterpret_cast<void*>(kPriiloaderMagicAddr & ~31u), 64);
 }
 
 }  // namespace nl::platform

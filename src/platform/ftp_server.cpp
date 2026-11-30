@@ -24,7 +24,35 @@ constexpr u32 kIosNonBlock = 4;
 constexpr u32 kPollIn = 0x0001;
 constexpr u64 kPasvTimeoutMs = 15000;
 constexpr u64 kIdleTimeoutMs = 120000;
+constexpr u64 kDataStallMs = 30000;
+constexpr u16 kPasvFirstPort = 50000;
+constexpr u16 kPasvPortCount = 100;
 alignas(32) u8 g_ftpBuf[32 * 1024];
+
+// Upload target while a STOR is running; renamed over the real file only after the transfer completed.
+std::string partPath(const std::string& path) { return path + ".nlpart"; }
+std::string oldPath(const std::string& path) { return path + ".nlold"; }
+
+bool fileExists(const std::string& path) {
+    struct stat st{};
+    return stat(path.c_str(), &st) == 0 && !S_ISDIR(st.st_mode);
+}
+
+// Replaces dest with the finished upload: dest -> .nlold, part -> dest, .nlold removed. Restores dest on failure.
+bool commitUpload(const std::string& part, const std::string& dest) {
+    const bool had = fileExists(dest);
+    const std::string old = oldPath(dest);
+    if (had) {
+        std::remove(old.c_str());
+        if (std::rename(dest.c_str(), old.c_str()) != 0) return false;
+    }
+    if (std::rename(part.c_str(), dest.c_str()) != 0) {
+        if (had) std::rename(old.c_str(), dest.c_str());
+        return false;
+    }
+    if (had) std::remove(old.c_str());
+    return true;
+}
 
 std::string formatIpv4(u32 netOrderIp) {
     const u32 ip = ntohl(netOrderIp);
@@ -89,6 +117,7 @@ bool FtpServer::start(u16 port, std::string user, std::string pass, std::vector<
     user_ = std::move(user);
     pass_ = std::move(pass);
     mounts_ = std::move(mounts);
+    guard_ = FtpLoginGuard{};  // new session PIN: start counting afresh
     LWP_MutexLock(mutex_);
     status_ = FtpStatus{};
     status_.port = port_;
@@ -169,10 +198,13 @@ bool FtpServer::openPasv(s32& pasvFd, u16& outPort) {
     sockaddr_in addr{};
     addr.sin_family = AF_INET;
     addr.sin_addr.s_addr = INADDR_ANY;
-    // Try ephemeral port range 50000..50099.
-    for (u16 p = 50000; p < 50100; ++p) {
+    // Passive ports 50000..50099, starting at a varying offset so the next data port is not predictable.
+    const u16 start = static_cast<u16>(NetService::clockMs() % kPasvPortCount);
+    for (u16 i = 0; i < kPasvPortCount; ++i) {
+        const u16 p = static_cast<u16>(kPasvFirstPort + (start + i) % kPasvPortCount);
         addr.sin_port = htons(p);
-        if (net_bind(fd, reinterpret_cast<sockaddr*>(&addr), sizeof addr) == 0 && net_listen(fd, 1) == 0) {
+        if (net_bind(fd, reinterpret_cast<sockaddr*>(&addr), sizeof addr) == 0) {
+            if (net_listen(fd, 1) != 0) break;
             net_fcntl(fd, F_SETFL, kIosNonBlock);
             pasvFd = fd;
             outPort = p;
@@ -183,7 +215,7 @@ bool FtpServer::openPasv(s32& pasvFd, u16& outPort) {
     return false;
 }
 
-s32 FtpServer::acceptPasv(s32& pasvFd) {
+s32 FtpServer::acceptPasv(s32& pasvFd, u32 peerAddr) {
     if (pasvFd < 0) return -1;
     const u64 deadline = NetService::clockMs() + kPasvTimeoutMs;
     s32 dataFd = -1;
@@ -194,18 +226,30 @@ s32 FtpServer::acceptPasv(s32& pasvFd) {
         if (r == 0) continue;
         sockaddr_in peer{};
         socklen_t len = sizeof peer;
-        dataFd = net_accept(pasvFd, reinterpret_cast<sockaddr*>(&peer), &len);
-        if (dataFd >= 0) {
-            net_fcntl(dataFd, F_SETFL, kIosNonBlock);
-            break;
+        const s32 fd = net_accept(pasvFd, reinterpret_cast<sockaddr*>(&peer), &len);
+        if (fd < 0) continue;
+        if (peer.sin_addr.s_addr != peerAddr) {
+            // Only the logged-in client may use the data port; anyone else is turned away.
+            net_close(fd);
+            log("NL_FTP pasv reject");
+            continue;
         }
+        net_fcntl(fd, F_SETFL, kIosNonBlock);
+        dataFd = fd;
+        break;
     }
     net_close(pasvFd);
     pasvFd = -1;
     return dataFd;
 }
 
-void FtpServer::handleClient(s32 fd, const std::string& peerIp) {
+void FtpServer::markDirty() {
+    LWP_MutexLock(mutex_);
+    status_.dirty = true;
+    LWP_MutexUnlock(mutex_);
+}
+
+void FtpServer::handleClient(s32 fd, const std::string& peerIp, u32 peerAddr) {
     FtpSession session;
     session.setCredentials(user_, pass_);
     s32 pasvFd = -1;
@@ -252,7 +296,7 @@ void FtpServer::handleClient(s32 fd, const std::string& peerIp) {
             continue;
         }
         if (verb == "PASS") {
-            const auto res = session.authenticate(arg, NetService::clockMs());
+            const auto res = session.authenticate(arg, NetService::clockMs(), guard_);
             if (res == FtpAuthResult::Ok) {
                 sendLine(fd, "230 Login successful.");
                 log("NL_FTP login ok");
@@ -319,7 +363,15 @@ void FtpServer::handleClient(s32 fd, const std::string& peerIp) {
             continue;
         }
         if (verb == "REST") {
-            session.setRest(static_cast<u64>(std::strtoull(arg.c_str(), nullptr, 10)));
+            char* end = nullptr;
+            const unsigned long long off = std::strtoull(arg.c_str(), &end, 10);
+            if (arg.empty() || end == nullptr || *end != '\0' || arg.front() == '-' ||
+                !ftpRestOffsetOk(static_cast<u64>(off))) {
+                session.setRest(0);
+                sendLine(fd, "501 Invalid restart position.");
+                continue;
+            }
+            session.setRest(static_cast<u64>(off));
             sendLine(fd, "350 Restart position accepted.");
             continue;
         }
@@ -343,7 +395,7 @@ void FtpServer::handleClient(s32 fd, const std::string& peerIp) {
                 continue;
             }
             sendLine(fd, "150 Opening data connection.");
-            s32 dataFd = acceptPasv(pasvFd);
+            s32 dataFd = acceptPasv(pasvFd, peerAddr);
             if (dataFd < 0) {
                 sendLine(fd, "425 Data connection failed.");
                 continue;
@@ -389,9 +441,13 @@ void FtpServer::handleClient(s32 fd, const std::string& peerIp) {
                 sendLine(fd, "550 Cannot open file.");
                 continue;
             }
-            if (rest > 0) std::fseek(f, static_cast<long>(rest), SEEK_SET);
+            if (rest > 0 && std::fseek(f, static_cast<long>(rest), SEEK_SET) != 0) {
+                std::fclose(f);
+                sendLine(fd, "554 Invalid restart position.");
+                continue;
+            }
             sendLine(fd, "150 Opening data connection.");
-            s32 dataFd = acceptPasv(pasvFd);
+            s32 dataFd = acceptPasv(pasvFd, peerAddr);
             if (dataFd < 0) {
                 std::fclose(f);
                 sendLine(fd, "425 Data connection failed.");
@@ -410,6 +466,7 @@ void FtpServer::handleClient(s32 fd, const std::string& peerIp) {
                 total += n;
                 setTransferState(true, "RETR", p.value().virtualPath, total);
             }
+            if (stop_ || std::ferror(f)) ok = false;
             setTransferState(false, "", "", 0);
             std::fclose(f);
             net_close(dataFd);
@@ -423,29 +480,41 @@ void FtpServer::handleClient(s32 fd, const std::string& peerIp) {
                 sendLine(fd, "550 Write not permitted.");
                 continue;
             }
-            const char* mode = (verb == "APPE") ? "ab" : (rest > 0 ? "r+b" : "wb");
-            FILE* f = std::fopen(p.value().fsPath.c_str(), mode);
-            if (!f && rest > 0) f = std::fopen(p.value().fsPath.c_str(), "wb");
-            if (!f) {
-                sendLine(fd, "550 Cannot open file for writing.");
+            const std::string& dest = p.value().fsPath;
+            // A plain STOR goes into <name>.nlpart and replaces the file only once the upload is complete, so a
+            // failed or aborted transfer never destroys the existing file. Resume (REST) and APPE write in place.
+            const bool fresh = verb == "STOR" && rest == 0;
+            const std::string target = fresh ? partPath(dest) : dest;
+            sendLine(fd, "150 Opening data connection.");
+            s32 dataFd = acceptPasv(pasvFd, peerAddr);
+            if (dataFd < 0) {
+                sendLine(fd, "425 Data connection failed.");
                 continue;
             }
-            if (rest > 0 && verb == "STOR") std::fseek(f, static_cast<long>(rest), SEEK_SET);
-            sendLine(fd, "150 Opening data connection.");
-            s32 dataFd = acceptPasv(pasvFd);
-            if (dataFd < 0) {
+            const char* mode = fresh ? "wb" : (verb == "APPE" ? "ab" : "r+b");
+            FILE* f = std::fopen(target.c_str(), mode);
+            if (f != nullptr && rest > 0 && verb == "STOR" && std::fseek(f, static_cast<long>(rest), SEEK_SET) != 0) {
                 std::fclose(f);
-                sendLine(fd, "425 Data connection failed.");
+                f = nullptr;
+            }
+            if (!f) {
+                net_close(dataFd);
+                if (fresh) std::remove(target.c_str());
+                sendLine(fd, "550 Cannot open file for writing.");
                 continue;
             }
             u64 total = 0;
             bool ok = true;
+            u64 lastData = NetService::clockMs();
             setTransferState(true, verb, p.value().virtualPath, 0);
             while (!stop_) {
                 pollsd dp{dataFd, kPollIn, 0};
                 const s32 pr = net_poll(&dp, 1, kSliceMs);
                 if (pr < 0) { ok = false; break; }
-                if (pr == 0) continue;
+                if (pr == 0) {
+                    if (NetService::clockMs() - lastData >= kDataStallMs) { ok = false; break; }
+                    continue;
+                }
                 const s32 r = net_read(dataFd, g_ftpBuf, sizeof g_ftpBuf);
                 if (r > 0) {
                     if (std::fwrite(g_ftpBuf, 1, static_cast<std::size_t>(r), f) != static_cast<std::size_t>(r)) {
@@ -453,6 +522,7 @@ void FtpServer::handleClient(s32 fd, const std::string& peerIp) {
                         break;
                     }
                     total += static_cast<u64>(r);
+                    lastData = NetService::clockMs();
                     setTransferState(true, verb, p.value().virtualPath, total);
                 } else if (r == 0) {
                     break;
@@ -461,14 +531,17 @@ void FtpServer::handleClient(s32 fd, const std::string& peerIp) {
                     break;
                 }
             }
+            if (stop_) ok = false;  // stopped mid-transfer: never report a partial file as complete
             setTransferState(false, "", "", 0);
-            std::fclose(f);
+            if (std::fclose(f) != 0) ok = false;
             net_close(dataFd);
+            if (fresh) {
+                if (ok) ok = commitUpload(target, dest);
+                if (!ok) std::remove(target.c_str());
+            }
             if (ok) {
                 session.markDirty();
-                LWP_MutexLock(mutex_);
-                status_.dirty = true;
-                LWP_MutexUnlock(mutex_);
+                markDirty();
                 sendLine(fd, "226 Transfer complete.");
             } else {
                 sendLine(fd, "451 Write error.");
@@ -481,9 +554,7 @@ void FtpServer::handleClient(s32 fd, const std::string& peerIp) {
                 sendLine(fd, "550 Delete failed.");
             } else {
                 session.markDirty();
-                LWP_MutexLock(mutex_);
-                status_.dirty = true;
-                LWP_MutexUnlock(mutex_);
+                markDirty();
                 sendLine(fd, "250 File deleted.");
             }
             continue;
@@ -494,9 +565,7 @@ void FtpServer::handleClient(s32 fd, const std::string& peerIp) {
                 sendLine(fd, "550 Create directory failed.");
             } else {
                 session.markDirty();
-                LWP_MutexLock(mutex_);
-                status_.dirty = true;
-                LWP_MutexUnlock(mutex_);
+                markDirty();
                 sendLine(fd, "257 \"" + p.value().virtualPath + "\" created.");
             }
             continue;
@@ -507,9 +576,7 @@ void FtpServer::handleClient(s32 fd, const std::string& peerIp) {
                 sendLine(fd, "550 Remove directory failed.");
             } else {
                 session.markDirty();
-                LWP_MutexLock(mutex_);
-                status_.dirty = true;
-                LWP_MutexUnlock(mutex_);
+                markDirty();
                 sendLine(fd, "250 Directory removed.");
             }
             continue;
@@ -538,9 +605,7 @@ void FtpServer::handleClient(s32 fd, const std::string& peerIp) {
                 sendLine(fd, "550 Rename failed.");
             } else {
                 session.markDirty();
-                LWP_MutexLock(mutex_);
-                status_.dirty = true;
-                LWP_MutexUnlock(mutex_);
+                markDirty();
                 sendLine(fd, "250 Rename successful.");
             }
             continue;
@@ -600,7 +665,7 @@ void FtpServer::loop() {
         const s32 fd = net_accept(listenFd, reinterpret_cast<sockaddr*>(&peer), &len);
         if (fd < 0) continue;
         net_fcntl(fd, F_SETFL, kIosNonBlock);
-        handleClient(fd, formatIpv4(peer.sin_addr.s_addr));
+        handleClient(fd, formatIpv4(peer.sin_addr.s_addr), peer.sin_addr.s_addr);
         net_close(fd);
     }
     if (listenFd >= 0) net_close(listenFd);

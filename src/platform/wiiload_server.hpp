@@ -34,17 +34,26 @@ public:
 
     std::optional<WiiloadPayload> take();
     std::vector<std::string> takeLogLines();
+    // While true (the main thread still holds an earlier payload), new connections are turned away: at most one
+    // payload of up to 16 MiB is buffered at a time.
+    void setHold(bool hold) { hold_ = hold; }
+    // A client is connected and sending.
+    bool receiving() const { return receiving_; }
 
 private:
     static void* entry(void* self);
     void loop();
     void serve(s32 fd, const std::string& senderIp);
-    bool readExact(s32 fd, u8* dst, std::size_t n, u64 timeoutMs);
+    // idleMs: longest pause without data; a slow but steady sender never times out.
+    bool readExact(s32 fd, u8* dst, std::size_t n, u64 idleMs);
+    bool hasPending();
     void log(std::string line);
 
     lwp_t thread_ = LWP_THREAD_NULL;
     mutable mutex_t mutex_ = LWP_MUTEX_NULL;
     volatile bool stop_ = false;
+    volatile bool hold_ = false;
+    volatile bool receiving_ = false;
     u16 port_ = kWiiloadDefaultPort;
     s32 listen_ = -1;
     std::optional<WiiloadPayload> pending_;

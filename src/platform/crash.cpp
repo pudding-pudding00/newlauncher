@@ -106,9 +106,10 @@ void onException(unsigned exid, PPCContext* ctx) {
         CON_Init(fb, 24, 24, mode->fbWidth - 48, mode->xfbHeight - 48, mode->fbWidth * VI_DISPLAY_PIX_SZ);
         VIDEO_SetBlack(false);
         VIDEO_Flush();
-        writeConsole("newlauncher ist abgestuerzt.\n\n");
+        // Both languages: the console font has no umlauts, and the UI language may be unknown after a crash.
+        writeConsole("newlauncher ist abgestuerzt. / newlauncher crashed.\n\n");
         writeConsole(g_report);
-        writeConsole("\nRESET oder START: zurueck zum Homebrew Channel\n");
+        writeConsole("\nRESET oder START: zurueck / RESET or START: return\n");
     }
     waitAndReturn();
 }

@@ -7,6 +7,7 @@
 #include <span>
 
 #include "app_booter_bin.h"
+#include "core/dol.hpp"
 #include "core/launch_layout.hpp"
 
 namespace nl::launch {
@@ -25,6 +26,12 @@ Result<void> loadDolToBuffer(FileSystem& fs, const LaunchPlan& plan) {
     auto n = fs.read(plan.dolPath, 0, std::span<u8>(buf, plan.dolSize));
     if (!n.isOk()) return Result<void>::err(n.error());
     if (n.value() != plan.dolSize) return Result<void>::err({ErrorCode::InvalidData, plan.dolPath});
+    return Result<void>::ok();
+}
+
+Result<void> loadDolImageToBuffer(std::span<const u8> dol) {
+    if (auto ok = checkDolImage(dol, kMaxDolBytes); !ok.isOk()) return Result<void>::err(ok.error());
+    std::memcpy(at(kDolBufferAddr), dol.data(), dol.size());
     return Result<void>::ok();
 }
 

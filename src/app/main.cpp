@@ -1417,8 +1417,12 @@ int main(int argc, char** argv) {
         const bool keepRemote = remote.running();
         remote.stop();  // vor dem Netz: der Fernsteuerungs-Thread nutzt dessen Sockets
         pairing.stop();
+        wiiloadServer.stop();  // before the network and before unmounting: FTP may still be writing to SD/USB
+        ftpServer.stop();
         for (const std::string& line : remote.takeLogLines()) nl::log::line("%s", line.c_str());
         for (const std::string& line : pairing.takeLogLines()) nl::log::line("%s", line.c_str());
+        for (const std::string& line : wiiloadServer.takeLogLines()) nl::log::line("%s", line.c_str());
+        for (const std::string& line : ftpServer.takeLogLines()) nl::log::line("%s", line.c_str());
         netService.shutdown();  // wtls_shutdown im Netz-Thread, dann Thread beendet
         covers.shutdown();
         banners.shutdown();
@@ -1745,9 +1749,8 @@ int main(int argc, char** argv) {
         if (r->ok) {
             savesScene.setStatus(nl::ui::tr(nl::ui::Str::SavesDone));
         } else {
-            char text[160];
-            std::snprintf(text, sizeof text, nl::ui::tr(nl::ui::Str::SavesFailed), r->detail.c_str());
-            savesScene.setStatus(text);
+            // r->detail comes from core in German only; it is in the log (NL_WARN above), the screen stays localized.
+            savesScene.setStatus(nl::ui::tr(nl::ui::Str::SavesFailed));
         }
         if (debugRestoreLatest && r->kind == nl::platform::SaveJobResult::Kind::Backup) {
             debugRestoreLatest = false;
@@ -2422,8 +2425,11 @@ int main(int argc, char** argv) {
         }
     };
     // PIN-Abfrage: Zweck merken, PIN prüfen (3 Fehler → 30 s Pause), danach den Zweck ausführen.
-    enum class PinPurpose : u8 { Launch, Parental, Setup };
+    enum class PinPurpose : u8 { Launch, Parental, Setup, Wiiload, Transfer };
     PinPurpose pinPurpose = PinPurpose::Launch;
+    // Set further down, once the wiiload and FTP handlers exist (the PIN flow runs them after a correct PIN).
+    std::function<void()> runPendingWiiload;
+    std::function<void(bool fromScene)> openTransferNow;
     std::string pinGameKey, pendingLaunchKey;
     nl::PinUnlock pinUnlock;  // Freigabe für den Neuversuch nach dem Preflight-Hinweis (einmal, kurz, dasselbe Spiel)
     auto launchByKey = [&](const std::string& key) {
@@ -2474,6 +2480,13 @@ int main(int argc, char** argv) {
                 openSetup();
                 if (fromScene) pinScene.accept(&setupScene);
                 else scenes.push(&setupScene);
+                break;
+            case PinPurpose::Wiiload:
+                if (fromScene) pinScene.accept();
+                if (runPendingWiiload) runPendingWiiload();
+                break;
+            case PinPurpose::Transfer:
+                if (openTransferNow) openTransferNow(fromScene);
                 break;
         }
     };
@@ -2585,80 +2598,42 @@ int main(int argc, char** argv) {
         nl::platform::shutdownVideo();
         nl::launch::chainload(plan.value());
     };
+    const auto ftpPort = [&]() -> u16 { return config.debugFtpPort != 0 ? config.debugFtpPort : config.ftpPort; };
     auto executeWiiloadPayload = [&](nl::platform::WiiloadPayload p) {
+        auto reject = [](const std::string& why) { nl::log::line("NL_WIILOAD reject %s", why.c_str()); };
+        // 1. Validate everything that needs no writes, while the launcher still runs normally.
         std::vector<u8> dolBytes;
         std::vector<std::string> args = std::move(p.args);
+        std::optional<nl::WiiloadZipPlan> bundle;
         if (p.kind == nl::WiiloadKind::Dol) {
-            auto chk = nl::checkDolImage(p.bytes, nl::kMaxDolBytes);
-            if (!chk.isOk()) {
-                nl::log::line("NL_WIILOAD reject %s", chk.error().context.c_str());
-                return;
-            }
+            if (auto chk = nl::checkDolImage(p.bytes, nl::kMaxDolBytes); !chk.isOk()) return reject(chk.error().context);
             dolBytes = std::move(p.bytes);
         } else if (p.kind == nl::WiiloadKind::Elf) {
             auto conv = nl::elfToDol(p.bytes, nl::kMaxDolBytes);
-            if (!conv.isOk()) {
-                nl::log::line("NL_WIILOAD reject %s", conv.error().context.c_str());
-                return;
-            }
+            if (!conv.isOk()) return reject(conv.error().context);
             dolBytes = std::move(conv.value());
         } else {
             auto plan = nl::inspectWiiloadZip(p.bytes);
-            if (!plan.isOk()) {
-                nl::log::line("NL_WIILOAD reject %s", plan.error().context.c_str());
-                return;
-            }
-            std::vector<u8> entryBytes;
+            if (!plan.isOk()) return reject(plan.error().context);
             if (plan.value().isBundle) {
-                auto inst = nl::installWiiloadZip(fs, p.bytes, plan.value(), "sd:");
-                if (!inst.isOk()) {
-                    nl::log::line("NL_WIILOAD reject %s", inst.error().context.c_str());
-                    return;
-                }
-                if (args.empty()) args.push_back(inst.value());
-                else args[0] = inst.value();
-                auto rd = fs.readAll(inst.value(), nl::kMaxDolBytes);
-                if (!rd.isOk()) {
-                    nl::log::line("NL_WIILOAD reject %s", rd.error().context.c_str());
-                    return;
-                }
-                entryBytes = std::move(rd.value());
+                bundle = std::move(plan.value());
             } else {
                 auto ex = nl::extractWiiloadZipEntry(p.bytes, plan.value().entryPath);
-                if (!ex.isOk()) {
-                    nl::log::line("NL_WIILOAD reject %s", ex.error().context.c_str());
-                    return;
+                if (!ex.isOk()) return reject(ex.error().context);
+                if (plan.value().entryKind == nl::WiiloadKind::Elf) {
+                    auto conv = nl::elfToDol(ex.value(), nl::kMaxDolBytes);
+                    if (!conv.isOk()) return reject(conv.error().context);
+                    dolBytes = std::move(conv.value());
+                } else {
+                    if (auto chk = nl::checkDolImage(ex.value(), nl::kMaxDolBytes); !chk.isOk())
+                        return reject(chk.error().context);
+                    dolBytes = std::move(ex.value());
                 }
-                entryBytes = std::move(ex.value());
-            }
-            if (plan.value().entryKind == nl::WiiloadKind::Elf) {
-                auto conv = nl::elfToDol(entryBytes, nl::kMaxDolBytes);
-                if (!conv.isOk()) {
-                    nl::log::line("NL_WIILOAD reject %s", conv.error().context.c_str());
-                    return;
-                }
-                dolBytes = std::move(conv.value());
-            } else {
-                auto chk = nl::checkDolImage(entryBytes, nl::kMaxDolBytes);
-                if (!chk.isOk()) {
-                    nl::log::line("NL_WIILOAD reject %s", chk.error().context.c_str());
-                    return;
-                }
-                dolBytes = std::move(entryBytes);
             }
         }
-        if (args.empty()) args.emplace_back("wiiload.dol");
-        auto argvBlk = nl::packArgvBlock(args, nl::kArgsAddr);
-        if (!argvBlk.isOk()) {
-            nl::log::line("NL_WIILOAD reject %s", argvBlk.error().context.c_str());
-            return;
-        }
-        nl::LaunchPlan lp;
-        lp.dolSize = static_cast<u32>(dolBytes.size());
-        lp.argvBlock = std::move(argvBlk.value());
 
-        worker.cancelAndJoin();
-        discDrive.shutdown();
+        // 2. Nothing else may touch SD/USB while a bundle is installed: stop the workers and the FTP server first.
+        const bool ftpWasRunning = ftpServer.running();
         net.join();
         coverClearWorker.cancel();
         coverClearWorker.join();
@@ -2666,6 +2641,47 @@ int main(int argc, char** argv) {
         cheatWorker.join();
         saveWorker.join();
         cloud.join();
+        ftpServer.stop();
+        if (bundle) {
+            auto fail = [&](const std::string& why) {
+                reject(why);
+                // Still running normally: bring the FTP server back with the session the user sees on screen.
+                if (ftpWasRunning) ftpServer.start(ftpPort(), config.ftpUser, ftpSessionPin, ftpMounts);
+                pumpRemoteLog();
+            };
+            auto inst = nl::installWiiloadZip(fs, p.bytes, *bundle, "sd:");
+            if (!inst.isOk()) return fail(inst.error().context);
+            nl::log::line("NL_WIILOAD install app=%s ok", bundle->appName.c_str());
+            if (args.empty()) args.push_back(inst.value());
+            else args[0] = inst.value();
+            std::vector<u8>().swap(p.bytes);  // the archive is on SD now
+            auto rd = fs.readAll(inst.value(), bundle->entryKind == nl::WiiloadKind::Elf ? nl::kWiiloadMaxUncompBytes
+                                                                                        : nl::kMaxDolBytes);
+            if (!rd.isOk()) return fail(rd.error().context);
+            if (bundle->entryKind == nl::WiiloadKind::Elf) {
+                auto conv = nl::elfToDol(rd.value(), nl::kMaxDolBytes);
+                if (!conv.isOk()) return fail(conv.error().context);
+                dolBytes = std::move(conv.value());
+            } else {
+                if (auto chk = nl::checkDolImage(rd.value(), nl::kMaxDolBytes); !chk.isOk())
+                    return fail(chk.error().context);
+                dolBytes = std::move(rd.value());
+            }
+        }
+        if (args.empty()) args.emplace_back("wiiload.dol");
+        auto argvBlk = nl::packArgvBlock(args, nl::kArgsAddr);
+        if (!argvBlk.isOk()) {
+            reject(argvBlk.error().context);
+            if (ftpWasRunning) ftpServer.start(ftpPort(), config.ftpUser, ftpSessionPin, ftpMounts);
+            return;
+        }
+        nl::LaunchPlan lp;
+        lp.dolSize = static_cast<u32>(dolBytes.size());
+        lp.argvBlock = std::move(argvBlk.value());
+
+        // 3. Point of no return: network down, devices unmounted, chainload.
+        worker.cancelAndJoin();
+        discDrive.shutdown();
         const bool keepRemote = remote.running();
         remote.stop();
         pairing.stop();
@@ -2674,8 +2690,9 @@ int main(int argc, char** argv) {
         netService.shutdown();
         covers.shutdown();
         banners.shutdown();
-        if (auto loaded = nl::launch::loadDolBytesToBuffer(dolBytes); !loaded.isOk()) {
-            nl::log::line("NL_WIILOAD reject %s", loaded.error().context.c_str());
+        // Same limit as the checks above (kMaxDolBytes), so this cannot fail after the teardown.
+        if (auto loaded = nl::launch::loadDolImageToBuffer(dolBytes); !loaded.isOk()) {
+            reject(loaded.error().context);
             running = false;
             return;
         }
@@ -2691,12 +2708,35 @@ int main(int argc, char** argv) {
         nl::platform::shutdownVideo();
         nl::launch::chainload(lp);
     };
+    // Parental lock (Spec M31 5.2): with an active lock nothing runs without the PIN, whatever the mode or trust.
+    auto runWiiloadChecked = [&]() {
+        if (!pendingWiiload) return;
+        if (parental.enabled) {
+            askPin(PinPurpose::Wiiload, {});
+            return;
+        }
+        auto payload = std::move(*pendingWiiload);
+        pendingWiiload.reset();
+        executeWiiloadPayload(std::move(payload));
+    };
+    runPendingWiiload = [&]() {
+        if (!pendingWiiload) return;
+        auto payload = std::move(*pendingWiiload);
+        pendingWiiload.reset();
+        executeWiiloadPayload(std::move(payload));
+    };
     auto handleWiiload = [&]() {
+        if (pendingWiiload && !scenes.contains(&wiiloadScene) && !scenes.contains(&pinScene)) {
+            pendingWiiload.reset();  // dialog or PIN prompt closed without running it
+            nl::log::line("NL_WIILOAD decline");
+        }
+        // One payload at a time: while one waits for the dialog or the PIN, the receiver turns new senders away.
+        wiiloadServer.setHold(pendingWiiload.has_value());
         if (!wiiloadServer.running() || pendingWiiload) return;
         auto incoming = wiiloadServer.take();
         if (!incoming) return;
-        const bool autoRun = (effectiveWiiloadMode() == nl::WiiloadMode::Auto && !config.parental.enabled) ||
-                             wiiloadTrustedIps.count(incoming->senderIp) > 0;
+        const bool autoRun = !parental.enabled && (effectiveWiiloadMode() == nl::WiiloadMode::Auto ||
+                                                   wiiloadTrustedIps.count(incoming->senderIp) > 0);
         if (autoRun) {
             executeWiiloadPayload(std::move(*incoming));
             return;
@@ -2712,33 +2752,55 @@ int main(int argc, char** argv) {
             if (zp.isOk() && zp.value().isBundle) sum.targetApp = zp.value().appName;
         }
         pendingWiiload = std::move(*incoming);
+        wiiloadServer.setHold(true);
         wiiloadScene.open(std::move(sum));
         scenes.push(&wiiloadScene);
     };
-    auto openTransfer = [&]() {
+    // Starts the FTP server with a fresh session PIN and fills the scene; false when no PIN could be drawn.
+    auto startTransfer = [&]() {
         ftpMounts.clear();
         for (const nl::platform::Device& d : nl::platform::deviceTable().devices()) {
             if (!d.mounted) continue;
             if (d.slot.name == "nand") continue;
             if (d.slot.kind == nl::FsKind::Wbfs) continue;
-            ftpMounts.push_back(nl::FtpMount{d.slot.name, d.slot.kind == nl::FsKind::Fat});
+            // Writable only where the device table allows it (FAT; never NTFS or the second sd_as_disk mount).
+            ftpMounts.push_back(nl::FtpMount{d.slot.name, d.slot.kind == nl::FsKind::Fat && d.writable});
         }
-        const u16 port = config.debugFtpPort != 0 ? config.debugFtpPort : config.ftpPort;
         if (!config.debugFtpPass.empty()) {
             ftpSessionPin = config.debugFtpPass;
         } else {
-            const u32 r = static_cast<u32>(nl::platform::NetService::clockMs() ^ 0x5A3C91u) % 1000000u;
-            char pinBuf[16];
-            std::snprintf(pinBuf, sizeof pinBuf, "%06u", static_cast<unsigned>(r));
-            ftpSessionPin = pinBuf;
+            // randomBytes (timer jitter through SHA-256): secureRandom may only run on the NetService thread.
+            std::optional<std::string> pin;
+            for (int i = 0; i < 8 && !pin; ++i) {
+                std::array<u8, 4> rnd{};
+                nl::platform::randomBytes(rnd);
+                pin = nl::ftpPinFromBytes(rnd);
+            }
+            if (!pin) return false;
+            ftpSessionPin = std::move(*pin);
         }
-        ftpServer.start(port, config.ftpUser, ftpSessionPin, ftpMounts);
+        ftpServer.start(ftpPort(), config.ftpUser, ftpSessionPin, ftpMounts);
         nl::ui::TransferView tv;
         tv.user = config.ftpUser;
         tv.pin = ftpSessionPin;
         tv.mounts = ftpMounts;
         transferScene.open(std::move(tv));
-        scenes.push(&transferScene);
+        return true;
+    };
+    openTransferNow = [&](bool fromScene) {
+        if (!startTransfer()) {
+            nl::log::line("NL_FTP fail pin");
+            audio.play(nl::UiSound::Error);
+            if (fromScene) pinScene.accept();
+            return;
+        }
+        if (fromScene) pinScene.accept(&transferScene);
+        else scenes.push(&transferScene);
+    };
+    // Parental lock (Spec M32 5): the transfer opens write access to SD/USB, so it needs the PIN.
+    auto openTransfer = [&]() {
+        if (parental.enabled) askPin(PinPurpose::Transfer, {});
+        else openTransferNow(false);
     };
     auto handleFtpUi = [&]() {
         if (!ftpServer.running()) return;
@@ -2885,12 +2947,11 @@ int main(int argc, char** argv) {
         pumpRemoteLog();
         if (readyReported) {
             handleRemote();
-        if (readyReported) {
-            handleRemote();
             handleWiiload();
             handleFtpUi();
         }
-        }
+        // A "Limited" Wi-Fi check must not rebuild the network under a running FTP, wiiload or remote session.
+        netService.setHoldConnections(ftpServer.running() || wiiloadServer.receiving() || remote.running());
         if (restartPending && !scenes.contains(&dialog) && remoteKeyFrames == 0 && remoteKeyRelease == 0) {
             restartPending = false;  // M20: nach „Neu starten“ oder dem Update-Dialog
             restartSelf(false);
@@ -3183,6 +3244,8 @@ int main(int argc, char** argv) {
                 cloud.join();
                 remote.stop();  // vor dem Netz: der Fernsteuerungs-Thread nutzt dessen Sockets
                 pairing.stop();
+                wiiloadServer.stop();
+                ftpServer.stop();  // before unmountAll: an FTP upload must not write to an unmounted card
                 pumpRemoteLog();
                 netService.shutdown();
                 covers.shutdown();
@@ -3415,20 +3478,12 @@ int main(int argc, char** argv) {
                 break;
             case nl::ui::AppCommand::WiiloadAccept:
                 nl::log::line("NL_CMD %s", nl::ui::appCommandName(cmd));
-                if (pendingWiiload) {
-                    auto p = std::move(*pendingWiiload);
-                    pendingWiiload.reset();
-                    executeWiiloadPayload(std::move(p));
-                }
+                runWiiloadChecked();
                 break;
             case nl::ui::AppCommand::WiiloadTrustSender:
                 nl::log::line("NL_CMD %s", nl::ui::appCommandName(cmd));
-                if (pendingWiiload) {
-                    wiiloadTrustedIps.insert(pendingWiiload->senderIp);
-                    auto p = std::move(*pendingWiiload);
-                    pendingWiiload.reset();
-                    executeWiiloadPayload(std::move(p));
-                }
+                if (pendingWiiload) wiiloadTrustedIps.insert(pendingWiiload->senderIp);
+                runWiiloadChecked();
                 break;
             case nl::ui::AppCommand::WiiloadDecline:
                 nl::log::line("NL_CMD %s", nl::ui::appCommandName(cmd));

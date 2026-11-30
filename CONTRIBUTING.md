@@ -29,16 +29,18 @@ See [docs/development.md](docs/development.md).
 
 ## Development releases
 
-Every merge into `main` publishes a development release automatically (`.github/workflows/dev-release.yml`). The
-numbers start at `0.0.1` and count up by one per merge: the tag is `dev-0.0.N` and the GitHub release is a regular release.
-Each one carries the Wii ZIP for the SD card, the bare DOL for wiiload, `update.ini` and `SHA256SUMS`. Pull requests
-run the same build as a dry run and publish nothing. The newest one is the "latest" release, so the launcher's self-update
-offers it. Once stable releases start, mark the dev releases as pre-releases (`--prerelease` in `dev-release.yml`)
-so they do not shadow stable ones.
+Every merge into `main` publishes a development release automatically (`.github/workflows/dev-release.yml`). Its
+number follows the project version `X.Y.Z` in `CMakeLists.txt`: the tag is `dev-X.Y.N` with
+`N = max(Z, newest dev-X.Y.* patch + 1)`, so the merge that sets a new version is numbered like that version and every
+later merge counts up by one. Each one carries the Wii ZIP for the SD card, the bare DOL for wiiload, `update.ini` and
+`SHA256SUMS`. Development releases are GitHub pre-releases, so they never become the "latest" release that the
+launcher's self-update reads; installed launchers are offered the stable releases only. Pull requests run the same
+build as a dry run and publish nothing.
 
 ## Releasing (maintainers)
 
 1. Set the version in `CMakeLists.txt` (`project(newlauncher VERSION ...)`) and `dist/apps/newlauncher/meta.xml`.
+   Pick a version above the newest `dev-X.Y.N` tag of its line, so no development build shares its number.
 2. Move the `[Unreleased]` entries in `CHANGELOG.md` into a new version section.
 3. Run the hardware acceptance on a Wii.
 4. Commit, tag `vX.Y.Z` and push the tag. The `release` workflow builds the package and creates a **draft**

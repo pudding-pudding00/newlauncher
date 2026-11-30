@@ -111,24 +111,35 @@ void FtpSession::reset() {
     renameFrom_.clear();
 }
 
-FtpAuthResult FtpSession::authenticate(std::string_view pass, u64 nowMs) {
-    if (nowMs < lockoutUntilMs_) {
+std::optional<std::string> ftpPinFromBytes(std::span<const u8, 4> bytes) {
+    const u32 v = (u32{bytes[0]} << 24) | (u32{bytes[1]} << 16) | (u32{bytes[2]} << 8) | u32{bytes[3]};
+    constexpr u32 kRange = 1000000u;
+    constexpr u32 kLimit = (0xFFFFFFFFu / kRange) * kRange;  // values at or above it would favour small PINs
+    if (v >= kLimit) return std::nullopt;
+    char buf[8];
+    std::snprintf(buf, sizeof buf, "%06u", static_cast<unsigned>(v % kRange));
+    return std::string(buf);
+}
+
+bool FtpLoginGuard::fail(u64 nowMs) {
+    if (++failCount_ < kFtpMaxAuthFailures) return false;
+    failCount_ = 0;
+    lockoutUntilMs_ = nowMs + kFtpLockoutMs;
+    return true;
+}
+
+FtpAuthResult FtpSession::authenticate(std::string_view pass, u64 nowMs, FtpLoginGuard& guard) {
+    if (guard.lockedOut(nowMs)) {
         return FtpAuthResult::LockedOut;
     }
     const bool userOk = constantTimeEquals(pendingUser_, expectedUser_);
     const bool passOk = constantTimeEquals(pass, expectedPass_);
     if (userOk && passOk) {
         loggedIn_ = true;
-        failCount_ = 0;
+        guard.succeed();
         return FtpAuthResult::Ok;
     }
-    ++failCount_;
-    if (failCount_ >= kFtpMaxAuthFailures) {
-        failCount_ = 0;
-        lockoutUntilMs_ = nowMs + kFtpLockoutMs;
-        return FtpAuthResult::LockedOut;
-    }
-    return FtpAuthResult::BadCredentials;
+    return guard.fail(nowMs) ? FtpAuthResult::LockedOut : FtpAuthResult::BadCredentials;
 }
 
 std::string FtpSession::formatPwdReply() const {

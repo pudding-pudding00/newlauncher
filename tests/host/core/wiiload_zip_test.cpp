@@ -161,6 +161,59 @@ TEST_CASE("installWiiloadZip preserves existing app on mid-extraction write fail
     CHECK(fs.dirs.count("sd:/apps/demo.tmp") == 0);
 }
 
+TEST_CASE("installWiiloadZip keeps files of an existing app that the archive does not contain") {
+    auto zip = makeZip({
+        {"apps/demo/boot.dol", {1, 2, 3}},
+        {"apps/demo/meta.xml", {'m'}},
+    });
+    auto plan = inspectWiiloadZip(zip);
+    REQUIRE(plan.isOk());
+
+    MemFs fs;
+    fs.dirs.insert("sd:/apps/demo");
+    fs.files["sd:/apps/demo/boot.dol"] = {9, 9, 9};
+    fs.files["sd:/apps/demo/settings.cfg"] = {'u', 's', 'e', 'r'};
+    fs.files["sd:/apps/demo/saves/slot1.sav"] = {7, 7};
+
+    auto res = installWiiloadZip(fs, zip, plan.value(), "sd:");
+    REQUIRE(res.isOk());
+    CHECK(fs.files["sd:/apps/demo/boot.dol"] == std::vector<u8>({1, 2, 3}));  // archive wins
+    CHECK(fs.files.count("sd:/apps/demo/meta.xml") == 1);
+    CHECK(fs.files["sd:/apps/demo/settings.cfg"] == std::vector<u8>({'u', 's', 'e', 'r'}));
+    CHECK(fs.files["sd:/apps/demo/saves/slot1.sav"] == std::vector<u8>({7, 7}));
+    for (const auto& [path, _] : fs.files) {
+        CHECK_FALSE(path.starts_with("sd:/apps/demo.old"));
+        CHECK_FALSE(path.starts_with("sd:/apps/demo.tmp"));
+    }
+}
+
+TEST_CASE("installWiiloadZip merges a .old folder left behind by an interrupted install") {
+    auto zip = makeZip({{"apps/demo/boot.dol", {1}}});
+    auto plan = inspectWiiloadZip(zip);
+    REQUIRE(plan.isOk());
+
+    SUBCASE("app folder present") {
+        MemFs fs;
+        fs.dirs.insert("sd:/apps/demo");
+        fs.files["sd:/apps/demo/boot.dol"] = {5};
+        fs.dirs.insert("sd:/apps/demo.old");
+        fs.files["sd:/apps/demo.old/config.ini"] = {'c'};
+        REQUIRE(installWiiloadZip(fs, zip, plan.value(), "sd:").isOk());
+        CHECK(fs.files["sd:/apps/demo/config.ini"] == std::vector<u8>({'c'}));
+        CHECK(fs.files.count("sd:/apps/demo.old/config.ini") == 0);
+    }
+    SUBCASE("app folder missing (interrupted between the two renames)") {
+        MemFs fs;
+        fs.dirs.insert("sd:/apps/demo.old");
+        fs.files["sd:/apps/demo.old/boot.dol"] = {5};
+        fs.files["sd:/apps/demo.old/config.ini"] = {'c'};
+        REQUIRE(installWiiloadZip(fs, zip, plan.value(), "sd:").isOk());
+        CHECK(fs.files["sd:/apps/demo/boot.dol"] == std::vector<u8>({1}));
+        CHECK(fs.files["sd:/apps/demo/config.ini"] == std::vector<u8>({'c'}));
+        CHECK(fs.files.count("sd:/apps/demo.old/config.ini") == 0);
+    }
+}
+
 TEST_CASE("inspectWiiloadZip rejects missing executable and mixed layouts") {
     auto noExec = makeZip({{"apps/demo/readme.txt", {'h', 'i'}}});
     CHECK_FALSE(inspectWiiloadZip(noExec).isOk());

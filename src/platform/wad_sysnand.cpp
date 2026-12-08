@@ -123,7 +123,6 @@ bool isStubInstalledIos(u64 titleId) {
 }  // namespace
 
 std::optional<AesBlock> esDecryptWadTitleKey(const WiiTicketKey& k) {
-    if (k.index > 1u) return std::nullopt;
     AlignedBuf ivBuf = alignedAlloc(16);
     AlignedBuf inBuf = alignedAlloc(32);
     AlignedBuf outBuf = alignedAlloc(32);
@@ -227,15 +226,23 @@ Result<WadSummary> installWadToSysNand(FileSystem& fs, std::string_view wadPath,
     if (decision.verdict == WadSafetyVerdict::WarnCios && !confirmCios)
         return Result<WadSummary>::err(Error{ErrorCode::Unsupported, "cios_confirmation_required"});
 
-    // Pre-verify every content SHA-1 before touching SysNAND.
-    std::string channelName;
-    if (auto vr = verifyWadContents(fs, wadPath, wad, esDecryptWadTitleKey, lang, &channelName, progress); !vr.isOk())
-        return Result<WadSummary>::err(vr.error());
-    wad.displayName = std::move(channelName);
-
     // Apply ES Trucha patch when running under stock IOS with AHBPROT off (no-op on Dolphin / cIOS).
     const IosPatchResult patchRes = applyEsTruchaPatch();
     log::line("NL_WAD_ESPATCH %s", iosPatchName(patchRes));
+
+    // Pre-verify content SHA-1 on PPC when ES_Decrypt is permitted (e.g. cIOS/Dolphin); under stock IOS 58
+    // ES_Decrypt(ES_KEY_COMMON) is restricted, in which case IOS itself decrypts and verifies SHA-1 during
+    // ES_AddContentData / ES_AddContentFinish before ES_AddTitleFinish commits.
+    if (esDecryptWadTitleKey(wad.ticketKey).has_value()) {
+        std::string channelName;
+        if (auto vr = verifyWadContents(fs, wadPath, wad, esDecryptWadTitleKey, lang, &channelName, progress);
+            !vr.isOk()) {
+            return Result<WadSummary>::err(vr.error());
+        }
+        wad.displayName = std::move(channelName);
+    } else {
+        log::line("NL_WAD_PREVERIFY skipped_es_decrypt");
+    }
 
     // Read certs, optional CRL, ticket, and TMD into 32-byte aligned buffers for IOS IPC.
     AlignedBuf certs = alignedAlloc(wad.header.certsSize);
@@ -254,6 +261,11 @@ Result<WadSummary> installWadToSysNand(FileSystem& fs, std::string_view wadPath,
     }
     if (auto r = readExact(fs, wadPath, wad.offsets.ticket, std::span<u8>(ticket.get(), wad.header.ticketSize)); !r.isOk())
         return Result<WadSummary>::err(r.error());
+    // Some VC injectors/fakesigners write a non-0/1 byte at ticket 0x1F1 (common_key_index), which causes stock
+    // IOS 58 ES_AddTitleStart to return -1029. Normalize any >1 value to 0 (standard Common Key).
+    if (wad.header.ticketSize > 0x1F1u && ticket.get()[0x1F1] > 1u) {
+        ticket.get()[0x1F1] = 0u;
+    }
     if (auto r = readExact(fs, wadPath, wad.offsets.tmd, std::span<u8>(tmd.get(), wad.header.tmdSize)); !r.isOk())
         return Result<WadSummary>::err(r.error());
 

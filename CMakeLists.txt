@@ -7,7 +7,7 @@ if(DEFINED ENV{MSYSTEM})  # vor project(): CMAKE_HOST_SYSTEM_NAME gibt es noch n
     set(CMAKE_DEPENDS_USE_COMPILER FALSE)
 endif()
 
-project(newlauncher VERSION 0.2.0 LANGUAGES C CXX)
+project(newlauncher VERSION 0.2.1 LANGUAGES C CXX)
 
 # Version the launcher reports (log, About, self-update). Development releases pass their dev-X.Y.N version here
 # (see tools/dev_release.py); the default is the project version.

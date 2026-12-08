@@ -86,6 +86,18 @@ TEST_CASE("wad: rejects non-installable WAD type (Bk boot2) and title ID mismatc
     CHECK_FALSE(inspectWad(fs, "sd:/wad/mismatch.wad").isOk());
 }
 
+TEST_CASE("wad: treats non-1 ticket common key index (Trucha brute-force byte) as standard common key 0") {
+    SyntheticWadSpec spec;
+    spec.keyIndex = 0xEA;  // e.g. VC randomizer injector fakesign byte at 0x1F1
+    spec.contents = {{0u, 0, 0x0001, std::vector<u8>(64, 0x5A)}};
+    MemFileSystem fs;
+    fs.addFile("sd:/wad/trucha.wad", buildSyntheticWad(spec));
+    auto insp = inspectWad(fs, "sd:/wad/trucha.wad");
+    REQUIRE(insp.isOk());
+    CHECK(insp.value().ticketKey.index == 0);
+    CHECK(verifyWadContents(fs, "sd:/wad/trucha.wad", insp.value(), makeSyntheticDecrypt(spec.commonKey)).isOk());
+}
+
 TEST_CASE("wad: formatTitleId helpers") {
     CHECK(formatTitleIdHex(0x00010001554E4C41ull) == "00010001554e4c41");
     CHECK(formatTitleIdSplit(0x00010001554E4C41ull) == "00010001-554e4c41");

@@ -99,8 +99,9 @@ Result<WiiTicketKey> parseWadTicket(std::span<const u8> ticket, u64* titleIdOut)
     if (ticket.size() < kWadTicketMinSize) return invalid<WiiTicketKey>("WAD ticket too short");
     if (be32(ticket.data()) != kRsa2048SigType) return invalid<WiiTicketKey>("WAD ticket signature type unsupported");
 
-    const u8 keyIdx = ticket[kTicketKeyIndexOffset];
-    if (keyIdx > 1u) return invalid<WiiTicketKey>("WAD unsupported common key index");
+    // Real Wii IOS treats key index 1 as the Korean common key and any other byte (including Trucha brute-force
+    // bytes written by VC injectors/fakesigners) as the standard Common Key (0).
+    const u8 keyIdx = (ticket[kTicketKeyIndexOffset] == 1u) ? 1u : 0u;
 
     WiiTicketKey key{};
     std::memcpy(key.encrypted.data(), ticket.data() + kTicketKeyOffset, 16);

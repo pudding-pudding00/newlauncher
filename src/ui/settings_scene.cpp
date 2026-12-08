@@ -16,7 +16,8 @@ using gfx::Rect;
 
 constexpr float kCardMaxW = 540.0f, kPad = 20.0f, kPadY = 12.0f, kTitleH = 34.0f, kRowH = 28.0f, kHelpH = 22.0f;
 constexpr float kScrollbarW = 10.0f;
-constexpr float kEdgeZoneH = 28.0f, kEdgeStepMs = 160.0f;
+constexpr float kEdgeZoneIn = 34.0f, kEdgeOvershootX = 48.0f, kEdgeOvershootY = 44.0f;
+constexpr float kEdgeSlowMs = 180.0f, kEdgeFastMs = 95.0f;
 
 const Str kLabels[SettingsScene::kCount] = {
     Str::Language, Str::Appearance, Str::DarkFrom,      Str::DarkTo, Str::ThemePack,  Str::Music,       Str::Volume,
@@ -168,20 +169,27 @@ void SettingsScene::update(const UiContext& ctx, const InputFrame& in, float dtM
         if (hit >= 0) focus_ = hit;
         keysSincePointerMove_ = false;
     }
-    // Pointer edge-scrolling inside the list viewport so Wiimote users can scroll without D-pad.
+    // Lenient pointer edge-scrolling: works near the top/bottom of the list and slightly outside the card.
     if (in.pointerValid && kCount > kVisibleRows) {
         const Rect c = cardRect(ctx);
         const float listTop = c.y + kPadY + kTitleH;
         const float listBot = listTop + static_cast<float>(kVisibleRows) * kRowH;
-        const bool inX = in.pointerX >= c.x && in.pointerX <= c.x + c.w;
+        const bool inX = in.pointerX >= c.x - kEdgeOvershootX && in.pointerX <= c.x + c.w + kEdgeOvershootX;
         int edgeDir = 0;
-        if (inX && in.pointerY >= listTop && in.pointerY < listTop + kEdgeZoneH && scroll_ > 0) edgeDir = -1;
-        else if (inX && in.pointerY > listBot - kEdgeZoneH && in.pointerY <= listBot && scroll_ + kVisibleRows < kCount)
+        float strength = 0.0f;
+        if (inX && in.pointerY >= c.y - kEdgeOvershootY && in.pointerY < listTop + kEdgeZoneIn && scroll_ > 0) {
+            edgeDir = -1;
+            strength = std::clamp((listTop + kEdgeZoneIn - in.pointerY) / (kEdgeZoneIn + kTitleH), 0.0f, 1.0f);
+        } else if (inX && in.pointerY > listBot - kEdgeZoneIn && in.pointerY <= c.y + c.h + kEdgeOvershootY &&
+                   scroll_ + kVisibleRows < kCount) {
             edgeDir = 1;
+            strength = std::clamp((in.pointerY - (listBot - kEdgeZoneIn)) / (kEdgeZoneIn + kHelpH), 0.0f, 1.0f);
+        }
         if (edgeDir != 0) {
+            const float stepMs = kEdgeSlowMs - (kEdgeSlowMs - kEdgeFastMs) * strength;
             edgeScrollMs_ += dtMs;
-            while (edgeScrollMs_ >= kEdgeStepMs) {
-                edgeScrollMs_ -= kEdgeStepMs;
+            while (edgeScrollMs_ >= stepMs) {
+                edgeScrollMs_ -= stepMs;
                 const int nextScroll = std::clamp(scroll_ + edgeDir, 0, kCount - kVisibleRows);
                 if (nextScroll == scroll_) break;
                 scroll_ = nextScroll;

@@ -1,22 +1,53 @@
 name: release
 
-# Builds the release package for a version tag and attaches it to a draft
-# GitHub release. Review the draft and publish it by hand.
+# Every successful push/merge to main runs full verification (host tests, Python tests,
+# Wii TLS & no-TLS builds, license check) and then automatically computes the next
+# Semantic Version (vMAJOR.MINOR.PATCH), tags main, and publishes a regular GitHub release.
 
 on:
   push:
-    tags: ['v*']
+    branches: [main]
   workflow_dispatch:
-    inputs:
-      tag:
-        description: 'Existing tag to (re)build, e.g. v1.0.0'
-        required: true
 
 permissions:
   contents: read
 
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+
 jobs:
+  verify-host:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install build tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build
+      - name: Configure and build host tests
+        run: cmake --preset host && cmake --build --preset host --parallel $(nproc)
+      - name: Run C++ host tests
+        run: ctest --preset host --output-on-failure
+      - name: Run Python tool tests
+        run: python3 -m unittest discover -s tools/tests
+
+  verify-wii-notls:
+    runs-on: ubuntu-latest
+    container: devkitpro/devkitppc:20261102
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install tools
+        run: |
+          command -v cmake || (apt-get update && apt-get install -y --no-install-recommends cmake)
+          test -f "$DEVKITPRO/portlibs/ppc/lib/libfreetype.a" || dkp-pacman -S --noconfirm --needed ppc-freetype
+          test -f "$DEVKITPRO/portlibs/ppc/lib/libpng.a" || dkp-pacman -S --noconfirm --needed ppc-libpng
+          test -f "$DEVKITPRO/portlibs/ppc/lib/libvorbisidec.a" || dkp-pacman -S --noconfirm --needed ppc-libvorbisidec ppc-libogg
+      - name: Build Wii (no-TLS)
+        run: |
+          cmake --preset wii -DNL_TLS=OFF -DNL_FS_NTFS=ON
+          cmake --build --preset wii --parallel $(nproc)
+
   package:
+    needs: [verify-host, verify-wii-notls]
     runs-on: ubuntu-latest
     container: devkitpro/devkitppc:20261102
     outputs:
@@ -24,7 +55,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          fetch-depth: 0
       - name: Install tools
         run: |
           command -v cmake || (apt-get update && apt-get install -y --no-install-recommends cmake)
@@ -32,64 +63,55 @@ jobs:
           test -f "$DEVKITPRO/portlibs/ppc/lib/libfreetype.a" || dkp-pacman -S --noconfirm --needed ppc-freetype
           test -f "$DEVKITPRO/portlibs/ppc/lib/libpng.a" || dkp-pacman -S --noconfirm --needed ppc-libpng
           test -f "$DEVKITPRO/portlibs/ppc/lib/libvorbisidec.a" || dkp-pacman -S --noconfirm --needed ppc-libvorbisidec ppc-libogg
-      - name: Check tag matches the project version
+      - name: Compute next SemVer release version
         id: ver
         shell: bash
-        env:
-          TAG: ${{ inputs.tag || github.ref_name }}
         run: |
-          VER=$(sed -n 's/^project(rivo VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
-          echo "tag=$TAG version=$VER"
-          [ "$TAG" = "v$VER" ] || { echo "::error::tag $TAG does not match CMakeLists.txt version $VER"; exit 1; }
+          VER=$(python3 tools/semver_release.py --rev "$GITHUB_SHA")
+          echo "Next SemVer release: v$VER"
           echo "version=$VER" >> "$GITHUB_OUTPUT"
-      - name: Build
+      - name: Build Wii (TLS)
+        env:
+          VER: ${{ steps.ver.outputs.version }}
         run: |
-          cmake --preset wii -DNL_TLS=ON -DNL_FS_NTFS=ON
+          cmake --preset wii -DNL_TLS=ON -DNL_FS_NTFS=ON -DNL_APP_VERSION="$VER"
           cmake --build --preset wii --parallel $(nproc)
           python3 tools/check_licenses.py build/wii
-      - name: Package
-        shell: bash
+      - name: Package release
+        env:
+          VER: ${{ steps.ver.outputs.version }}
         run: |
-          VER="${{ steps.ver.outputs.version }}"
-          python3 tools/make_release.py --out "out/rivo-$VER.zip"
-          cd out && sha256sum "rivo-$VER.zip" update.ini > SHA256SUMS
+          python3 tools/make_release.py --version "$VER" \
+            --zip-base-url "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VER" \
+            --out "out/rivo-$VER.zip"
+          cp build/wii/rivo.dol "out/rivo-$VER.dol"
+          cd out && sha256sum "rivo-$VER.zip" "rivo-$VER.dol" update.ini > SHA256SUMS
       - uses: actions/upload-artifact@v7
         with:
           name: rivo-release
           path: out/
           if-no-files-found: error
 
-  release:
+  publish:
     needs: package
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VER: ${{ needs.package.outputs.version }}
     steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ inputs.tag || github.ref }}
       - uses: actions/download-artifact@v8
         with:
           name: rivo-release
           path: out
-      - name: Release notes from CHANGELOG.md
+      - name: Publish SemVer release
         run: |
-          VER="${{ needs.package.outputs.version }}"
-          awk -v v="$VER" '
-            $0 ~ "^## \\[" v "\\]" { on = 1; next }
-            on && /^## \[/        { exit }
-            on                    { print }
-          ' CHANGELOG.md > notes.md
-          [ -s notes.md ] || { echo "::error::no CHANGELOG.md section for $VER"; exit 1; }
-      - name: Create or update draft release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          VER="${{ needs.package.outputs.version }}"
           TAG="v$VER"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" out/* --clobber
-          else
-            gh release create "$TAG" out/* --draft --verify-tag \
-              --title "Rivo $VER" --notes-file notes.md
+            exit 0
           fi
+          gh release create "$TAG" out/* --target "$GITHUB_SHA" --latest \
+            --title "Rivo $VER" --generate-notes

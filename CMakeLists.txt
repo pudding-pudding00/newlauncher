@@ -9,9 +9,30 @@ endif()
 
 project(rivo VERSION 0.2.1 LANGUAGES C CXX)
 
-# Version the launcher reports (log, About, self-update). Development releases pass their dev-X.Y.N version here
-# (see tools/dev_release.py); the default is the project version.
-set(NL_APP_VERSION "${PROJECT_VERSION}" CACHE STRING "Version the launcher reports")
+# Version the launcher reports (log, About, self-update). Releases pass -DNL_APP_VERSION=X.Y.Z;
+# when left empty, resolves to the higher of PROJECT_VERSION and the latest vX.Y.Z git tag.
+set(NL_APP_VERSION "" CACHE STRING "Optional version override (empty = auto from git tag / PROJECT_VERSION)")
+set(NL_RESOLVED_VERSION "${PROJECT_VERSION}")
+if(NL_APP_VERSION STREQUAL "")
+    find_package(Git QUIET)
+    if(GIT_FOUND)
+        execute_process(
+            COMMAND "${GIT_EXECUTABLE}" describe --tags --abbrev=0 --match "v[0-9]*.[0-9]*.[0-9]*"
+            WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+            OUTPUT_VARIABLE _nl_git_tag
+            RESULT_VARIABLE _nl_git_rc
+            ERROR_QUIET
+            OUTPUT_STRIP_TRAILING_WHITESPACE
+        )
+        if(_nl_git_rc EQUAL 0 AND _nl_git_tag MATCHES "^v([0-9]+\\.[0-9]+\\.[0-9]+)$")
+            if(CMAKE_MATCH_1 VERSION_GREATER NL_RESOLVED_VERSION)
+                set(NL_RESOLVED_VERSION "${CMAKE_MATCH_1}")
+            endif()
+        endif()
+    endif()
+else()
+    set(NL_RESOLVED_VERSION "${NL_APP_VERSION}")
+endif()
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -350,7 +371,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "NintendoWii")
         ${CMAKE_CURRENT_SOURCE_DIR}/boot ${CMAKE_CURRENT_SOURCE_DIR}/src ${NL_CH_DIR})
     add_dependencies(nl_game_booter nl_codehandler)
     # NL_BOOTER_CHEATS=1 (M15): Codehandler aus Quelltext statt des Ocarina-Blobs (M11, Spec v2 3.2).
-    target_compile_definitions(nl_game_booter PRIVATE HAVE_CONFIG_H NL_VERSION="${NL_APP_VERSION}" NL_BOOTER_CHEATS=1)
+    target_compile_definitions(nl_game_booter PRIVATE HAVE_CONFIG_H NL_VERSION="${NL_RESOLVED_VERSION}" NL_BOOTER_CHEATS=1)
     target_compile_options(nl_game_booter PRIVATE
         $<$<COMPILE_LANGUAGE:C>:-std=gnu17>
         $<$<COMPILE_LANGUAGE:CXX>:-fno-exceptions;-fno-rtti>
@@ -440,7 +461,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "NintendoWii")
         target_link_directories(${name} PRIVATE ${FREETYPE_STATIC_LIBRARY_DIRS})
         target_link_libraries(${name} PRIVATE nl_core nl_fonts nl_booter nl_rstub ${FREETYPE_STATIC_LIBRARIES} ${PNG_STATIC_LIBRARIES} nl_game_booter_blob fat wiiuse bte asnd vorbisidec ogg)
         # NL_WII_CHEATS=1 (M15): der Booter bringt den Codehandler mit, die Cheat-Szene bietet Wii-Codes an.
-        target_compile_definitions(${name} PRIVATE NL_VERSION="${NL_APP_VERSION}" NL_WII_CHEATS=1)
+        target_compile_definitions(${name} PRIVATE NL_VERSION="${NL_RESOLVED_VERSION}" NL_WII_CHEATS=1)
         if(NL_TLS)
             target_link_libraries(${name} PRIVATE wiitls)
             target_compile_definitions(${name} PRIVATE NL_TLS=1)

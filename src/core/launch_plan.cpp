@@ -364,6 +364,50 @@ Result<WiiBootPlan, LaunchError> preflightEmuChannel(const Game& g, const CiosSt
     return plan;
 }
 
+Result<WiiBootPlan, LaunchError> preflightSysChannel(u64 titleId, const CiosStatus& cios, bool dryRun,
+                                                     const WiiOptions& options) {
+    using R = Result<WiiBootPlan, LaunchError>;
+    if (titleId == 0) return R::err({LaunchFailure::Unsupported, "Channel"});
+    if (!dryRun && cios.state != CiosState::D2x) {
+        return R::err({LaunchFailure::CiosMissing, std::to_string(static_cast<unsigned>(cios.slot))});
+    }
+
+    // Extract 4-byte ASCII channel ID from lower 32 bits of Title ID (e.g. NICE, NMRE, NACP).
+    char id4[4] = {
+        static_cast<char>((titleId >> 24) & 0xFFu),
+        static_cast<char>((titleId >> 16) & 0xFFu),
+        static_cast<char>((titleId >> 8) & 0xFFu),
+        static_cast<char>(titleId & 0xFFu),
+    };
+    const char region = id4[3];
+
+    WiiOptions effective = options;
+    // SysNAND channels run directly from SysNAND without NAND emulation.
+    effective.saveEmu = false;
+    // When video mode is left at global default "system" (1), match USB Loader GX / Gecko OS behavior:
+    // NTSC channels ('E'/'J') force NTSC 60Hz + video mode patching so PAL Wiis do not cause 50Hz/60Hz
+    // audio buffer desync; PAL channels ('P'/'D'/'F'/'X'/'Y') use game default (0).
+    if (effective.cfg.vidMode == 1) {
+        const bool isPal = region == 'P' || region == 'D' || region == 'F' || region == 'X' || region == 'Y';
+        if (isPal) {
+            effective.cfg.vidMode = 0;
+        } else if (region == 'E' || region == 'J') {
+            effective.cfg.vidMode = 4;       // Force NTSC 60Hz (480p if progressive cable, else 480i 60Hz)
+            if (effective.cfg.patchVidMode == 0) {
+                effective.cfg.patchVidMode = 2;  // Patch all known GXRModeObj structs in the main DOL ("more")
+            }
+        }
+    }
+
+    auto plan = buildWiiBootPlan(WiiBootSource::Channel, std::string(id4, 4), false, cios, dryRun, effective, {}, {},
+                                 nullptr, false);
+    if (plan.isOk()) {
+        plan.value().channelTitleId = titleId;
+        plan.value().useMainDol = true;
+    }
+    return plan;
+}
+
 Result<LaunchPlan, LaunchError> preflightDol(FileSystem& fs, std::string_view dolPath, std::span<const std::string> extraArgs) {
     const std::string dol(dolPath);
     auto size = checkDol(fs, dol, LaunchFailure::EmuMissing);

@@ -172,6 +172,9 @@ bool identifyEmuChannel(u64 titleId, std::span<const u8> fallbackCerts) {
         return false;
     }
 
+    if (tikSize > 0x1F1u && tik.get()[0x1F1] > 1u) {
+        tik.get()[0x1F1] = 0u;  // Normalize Trucha-fakesigned common_key_index byte
+    }
     DCFlushRange(tmd.get(), tmdSize);
     DCFlushRange(tik.get(), tikSize);
     DCFlushRange(certs.get(), certsSize);
@@ -184,6 +187,10 @@ bool identifyEmuChannel(u64 titleId, std::span<const u8> fallbackCerts) {
         return false;
     }
     return true;
+}
+
+bool identifySysChannel(u64 titleId) {
+    return identifyEmuChannel(titleId, {});
 }
 
 }  // namespace nl::platform

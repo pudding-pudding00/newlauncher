@@ -186,8 +186,11 @@ u32 LoadChannel(u64 title, bool dol, u32 *IOS)
 {
 	u32 entry = 0;
 
-	GetAppNameFromTmd(dol, &bootcontent, title, IOS);
+	if(!GetAppNameFromTmd(dol, &bootcontent, title, IOS))
+		return 0;
 	u8 *data = GetDol(bootcontent, title);
+	if(data == NULL)
+		return 0;
 	entry = MoveDol(data);
 	free(data);
 

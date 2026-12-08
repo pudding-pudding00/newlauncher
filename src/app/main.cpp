@@ -1375,6 +1375,23 @@ int main(int argc, char** argv) {
                 target = nl::Result<nl::LaunchTarget, nl::LaunchError>::err(plan.error());
             }
         }
+        if (target.isOk() && target.value().kind == nl::LaunchTarget::Kind::Channel && launchAllowed) {
+            const u64 titleId = target.value().titleId;
+            const std::vector<nl::CiosEntry> found = nl::platform::scanCios();
+            const std::string tidHex = nl::formatTitleId(titleId);
+            nl::WiiOptions options = nl::resolveWiiOptions(configDoc, gamesDoc, tidHex);
+            if (options.returnToRivo) options.cfg.returnTo = nl::rivoReturnTo(installedTitles);
+            if (options.returnToHbc) options.cfg.returnTo = nl::hbcReturnTo(installedTitles);
+            const nl::CiosChoice choice = nl::chooseCios(found, options.ios, config.wiiIos);
+            const nl::CiosStatus cios = nl::ciosStatusFor(found, choice);
+            if (auto plan = nl::preflightSysChannel(titleId, cios, false, options); plan.isOk()) {
+                nl::log::line("NL_LAUNCH_VC %s booter=1 vid=%u patch=%u ios=%u", tidHex.c_str(),
+                              static_cast<unsigned>(plan.value().options.cfg.vidMode),
+                              static_cast<unsigned>(plan.value().options.cfg.patchVidMode),
+                              static_cast<unsigned>(plan.value().iosSlot));
+                nl::applyEmuChannelPlan(target.value(), std::move(plan.value()));
+            }
+        }
         if (target.isOk() && target.value().kind == nl::LaunchTarget::Kind::Wii && !target.value().channelPlanned) {
             if (auto plan = prepareWii(game, configDoc, gamesDoc); plan.isOk()) {
                 if (config.debugWiiDryRun) {

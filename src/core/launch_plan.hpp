@@ -109,6 +109,7 @@ struct WiiBootPlan {
     u8 hookType = 0;            // M15: the_CFG.hooktype, 0 ohne Codes
     std::vector<WipEntry> wip;  // M15: WIP-Patches aus <ID6>.wip, höchstens kWipMaxEntries
     u64 channelTitleId = 0;     // M19: source == Channel
+    bool useMainDol = false;    // Load main DOL (index 1) instead of NAND loader so PatchChannel patches the game/VC emulator
     std::optional<EmuNandInfo> emuNand;  // M19: gesetzt bei save=emu oder Channel
     bool emuNandFull = false;            // M19: false = nur Spielstände, true = kompletter NAND (Kanal)
 };
@@ -132,6 +133,11 @@ Result<WiiBootPlan, LaunchError> preflightWiiDisc(const Game& g, std::optional<O
 // M19: Kanal im EmuNAND (TYPE_CHANNEL + volle NAND-Emulation über d2x).
 Result<WiiBootPlan, LaunchError> preflightEmuChannel(const Game& g, const CiosStatus& cios, const EmuNandInfo& emuNand,
                                                      bool dryRun, const WiiOptions& options = {});
+
+// SysNAND channel (e.g. N64 VC injects) via game_booter TYPE_CHANNEL + main DOL video mode patching (USB Loader GX / Gecko OS style).
+// Requires d2x cIOS when !dryRun; callers fall back to WII_LaunchTitle when unavailable.
+Result<WiiBootPlan, LaunchError> preflightSysChannel(u64 titleId, const CiosStatus& cios, bool dryRun,
+                                                     const WiiOptions& options = {});
 
 // Ziel eines Starts: ein DOL über den Chainloader, ein Kanal im NAND (VC-Inject), ein Wii-Spiel oder EmuNAND-Kanal.
 struct LaunchTarget {

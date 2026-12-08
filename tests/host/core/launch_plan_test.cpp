@@ -923,3 +923,51 @@ TEST_CASE("preflightDol (M20): eigene DOL mit Zusatzargumenten, z. B. Neustart Ã
     REQUIRE_FALSE(missing.isOk());
     CHECK(missing.error().kind == LaunchFailure::EmuMissing);
 }
+
+TEST_CASE("preflightSysChannel: NTSC VC channel forces NTSC 60Hz + main DOL patching like USB Loader GX") {
+    const WiiOptions defaults;
+    auto oot = preflightSysChannel(0x000100014E494345ull, kD2x, false, defaults);
+    REQUIRE(oot.isOk());
+    CHECK(oot.value().source == WiiBootSource::Channel);
+    CHECK(oot.value().channelTitleId == 0x000100014E494345ull);
+    CHECK(oot.value().id6 == "NICE");
+    CHECK(oot.value().useMainDol);
+    CHECK_FALSE(oot.value().emuNand.has_value());
+    CHECK_FALSE(oot.value().emuNandFull);
+    CHECK(oot.value().options.cfg.vidMode == 4);       // Force NTSC 60Hz
+    CHECK(oot.value().options.cfg.patchVidMode == 2);  // Patch all known GXRModeObj structs ("more")
+
+    auto jp = preflightSysChannel(0x000100014E41434Aull, kD2x, false, defaults);
+    REQUIRE(jp.isOk());
+    CHECK(jp.value().id6 == "NACJ");
+    CHECK(jp.value().options.cfg.vidMode == 4);
+    CHECK(jp.value().options.cfg.patchVidMode == 2);
+}
+
+TEST_CASE("preflightSysChannel: PAL VC channel keeps game default video mode") {
+    const WiiOptions defaults;
+    auto pal = preflightSysChannel(0x000100014E414350ull, kD2x, false, defaults);
+    REQUIRE(pal.isOk());
+    CHECK(pal.value().id6 == "NACP");
+    CHECK(pal.value().useMainDol);
+    CHECK(pal.value().options.cfg.vidMode == 0);       // Game default (PAL)
+    CHECK(pal.value().options.cfg.patchVidMode == 0);
+}
+
+TEST_CASE("preflightSysChannel: explicit user video option is preserved") {
+    WiiOptions custom;
+    custom.cfg.vidMode = 5;       // progressive 480p
+    custom.cfg.patchVidMode = 3;  // all
+    auto plan = preflightSysChannel(0x000100014E4D5245ull, kD2x, false, custom);
+    REQUIRE(plan.isOk());
+    CHECK(plan.value().options.cfg.vidMode == 5);
+    CHECK(plan.value().options.cfg.patchVidMode == 3);
+}
+
+TEST_CASE("preflightSysChannel: requires d2x cIOS unless dry-run") {
+    const CiosStatus missing{CiosState::Missing, 0, "", 249};
+    const CiosStatus unverified{CiosState::Unverified, 56, "", 249};
+    CHECK_FALSE(preflightSysChannel(0x000100014E494345ull, missing, false).isOk());
+    CHECK_FALSE(preflightSysChannel(0x000100014E494345ull, unverified, false).isOk());
+    CHECK(preflightSysChannel(0x000100014E494345ull, missing, true).isOk());
+}

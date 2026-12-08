@@ -341,3 +341,27 @@ TEST_CASE("game_options: vWii setzt wiiu_wide standardmäßig und ignoriert memc
     const GcOptions wii = resolveGcOptions(IniDoc{}, IniDoc{}, "GM8P01", kMinNintendont, false);
     CHECK((wii.nin.extraFlags & kNinCfgWiiuWide) == 0u);
 }
+
+TEST_CASE("game_options: return_to = rivo and self alias") {
+    const WiiOptions rivo = resolveWiiOptions(IniDoc::parse("[wii]\nreturn_to = rivo\n"), IniDoc{}, kId);
+    CHECK(rivo.returnToRivo);
+    CHECK_FALSE(rivo.returnToHbc);
+    CHECK(rivo.cfg.returnTo == kReturnToRivo);
+    CHECK(rivo.bad.empty());
+
+    const WiiOptions self = resolveWiiOptions(IniDoc{}, IniDoc::parse("[game RMGP01]\nreturn_to = self\n"), kId);
+    CHECK(self.returnToRivo);
+    CHECK(self.cfg.returnTo == kReturnToRivo);
+    CHECK(self.bad.empty());
+
+    const auto vals = optionValues(Console::Wii, "return_to");
+    REQUIRE(vals.size() == 3);
+    CHECK(vals[0] == "none");
+    CHECK(vals[1] == "rivo");
+    CHECK(vals[2] == "hbc");
+
+    const std::vector<u64> withUnla{0x000100014C554C5Aull, 0x00010001554E4C41ull};
+    const std::vector<u64> withoutUnla{0x000100014C554C5Aull};
+    CHECK(rivoReturnTo(withUnla) == kReturnToRivo);
+    CHECK(rivoReturnTo(withoutUnla) == 0u);
+}

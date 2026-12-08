@@ -67,6 +67,7 @@
 #include "core/nand_backup.hpp"
 #include "core/theme.hpp"
 #include "core/theme_file.hpp"
+#include "core/homebrew_apps.hpp"
 #include "core/vc_map.hpp"
 #include "core/wiiload_proto.hpp"
 #include "core/wiiload_zip.hpp"
@@ -86,6 +87,7 @@
 #include "ui/transfer_scene.hpp"
 #include "platform/wad_sysnand.hpp"
 #include "platform/wad_worker.hpp"
+#include "ui/homebrew_scene.hpp"
 #include "ui/wad_scene.hpp"
 #include "platform/ios_patch.hpp"
 #include "platform/isfs_fs.hpp"
@@ -434,6 +436,7 @@ int main(int argc, char** argv) {
     syncRemoteServer();
     nl::platform::WadWorker wadWorker(fs);  // M35: background EmuNAND / SysNAND WAD installer
     nl::ui::WadScene wadScene;
+    nl::ui::HomebrewScene homebrewScene;
     // Eigene boot.dol für RESTART: argv[0], wenn es ein Gerätepfad ist (HBC), sonst der Standardort (wiiload).
     const std::string_view argv0 = argc > 0 && argv != nullptr && argv[0] != nullptr ? argv[0] : "";
     const std::string selfDol = [&]() -> std::string {
@@ -1145,7 +1148,8 @@ int main(int argc, char** argv) {
         // Spec v2 7: Spieloptionen; ios aus [game]/[wii] geht als Spielwahl an chooseCios.
         nl::WiiOptions options = nl::resolveWiiOptions(configDoc, gamesDoc, id6);
         for (const std::string& k : options.bad) nl::log::line("NL_OPT_BAD %s", k.c_str());
-        if (options.returnToHbc) options.cfg.returnTo = nl::hbcReturnTo(installedTitles);
+        if (options.returnToRivo) options.cfg.returnTo = nl::rivoReturnTo(installedTitles);
+        else if (options.returnToHbc) options.cfg.returnTo = nl::hbcReturnTo(installedTitles);
         const nl::CiosChoice choice = nl::chooseCios(found, options.ios ? options.ios : overrides.wiiIos(id6), config.wiiIos);
         const nl::CiosStatus cios = nl::ciosStatusFor(found, choice);
         nl::log::line("NL_WII_IOS %u %s", static_cast<unsigned>(cios.slot), choice.forced ? "forced" : "auto");
@@ -4117,6 +4121,71 @@ int main(int argc, char** argv) {
                     if (ok) wadScene.setProgress(true, 0.0f, nl::ui::tr(nl::ui::Str::WadBusy));
                     else audio.play(nl::UiSound::Error);
                 }
+                break;
+            }
+            case nl::ui::AppCommand::OpenHomebrew: {
+                nl::log::line("NL_CMD %s", nl::ui::appCommandName(cmd));
+                constexpr std::string_view kHbRoots[] = {"sd:", "usb:"};
+                auto apps = nl::scanHomebrewApps(fs, kHbRoots, selfDol);
+                nl::log::line("NL_HB_SCAN count=%u", static_cast<unsigned>(apps.size()));
+                homebrewScene.open(std::move(apps));
+                scenes.push(&homebrewScene);
+                break;
+            }
+            case nl::ui::AppCommand::LaunchHomebrew: {
+                nl::log::line("NL_CMD %s", nl::ui::appCommandName(cmd));
+                const nl::HomebrewApp* app = homebrewScene.selectedApp();
+                if (app == nullptr) break;
+                auto planned = nl::planHomebrewLaunch(fs, *app);
+                if (!planned.isOk()) {
+                    nl::log::line("NL_HB_FAIL path=%s err=%s", app->dolPath.c_str(), planned.error().context.c_str());
+                    char errBuf[256];
+                    std::snprintf(errBuf, sizeof errBuf, nl::ui::tr(nl::ui::Str::HomebrewLaunchFailed),
+                                  planned.error().context.c_str());
+                    homebrewScene.setStatus(errBuf);
+                    audio.play(nl::UiSound::Error);
+                    break;
+                }
+                worker.cancelAndJoin();
+                discDrive.shutdown();
+                net.join();
+                coverClearWorker.cancel();
+                coverClearWorker.join();
+                emu.join();
+                cheatWorker.join();
+                saveWorker.join();
+                wadWorker.join();
+                cloud.join();
+                const bool keepRemote = remote.running();
+                remote.stop();
+                pairing.stop();
+                wiiloadServer.stop();
+                ftpServer.stop();
+                pumpRemoteLog();
+                netService.shutdown();
+                covers.shutdown();
+                banners.shutdown();
+                const auto& launch = planned.value();
+                auto loaded = !launch.convertedDol.empty()
+                                  ? nl::launch::loadDolImageToBuffer(launch.convertedDol)
+                                  : nl::launch::loadDolToBuffer(fs, launch.plan);
+                if (!loaded.isOk()) {
+                    nl::log::line("NL_HB_FAIL load=%s", loaded.error().context.c_str());
+                    running = false;
+                    break;
+                }
+                std::vector<std::string> stubArgs;
+                if (keepRemote) stubArgs.push_back("--remote");
+                nl::launch::installReturnStub(returnStubDol, stubArgs);
+                nl::log::line("NL_HB_LAUNCH path=%s size=%u elf=%d", app->dolPath.c_str(),
+                              static_cast<unsigned>(launch.plan.dolSize), app->isElf ? 1 : 0);
+                stopAudio();
+                logPerfSummary();
+                if (data.writable) nl::log::flushLogFile(fs, logPath);
+                input.shutdown();
+                nl::platform::unmountAll();
+                nl::platform::shutdownVideo();
+                nl::launch::chainload(launch.plan);
                 break;
             }
             case nl::ui::AppCommand::CloudConflict:

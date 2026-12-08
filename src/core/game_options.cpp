@@ -21,7 +21,7 @@ constexpr std::string_view kWiiDeflicker[] = {"game", "off", "off_ext", "low", "
 constexpr std::string_view kWiiWidth[] = {"auto", "framebuffer"};
 constexpr std::string_view kWiiOnline[] = {"off", "nossl", "wiimmfi"};
 constexpr std::string_view kWiiIos[] = {"auto"};             // dazu 200–255
-constexpr std::string_view kWiiReturnTo[] = {"none", "hbc"};  // dazu 16 Hexziffern
+constexpr std::string_view kWiiReturnTo[] = {"none", "rivo", "hbc"};  // plus 16 hex digits or "self" alias
 constexpr std::string_view kWiiHook[] = {"vbi", "kpad", "joypad", "gxdraw", "gxflush", "ossleep", "axframe"};
 constexpr std::string_view kWiiSave[] = {"real", "emu"};
 
@@ -123,7 +123,8 @@ bool valid(const Def& d, std::string_view v) {
     for (std::string_view x : d.values)
         if (x == v) return true;
     if (d.special == Special::Ios) return parseIosValue(v).has_value();
-    if (d.special == Special::ReturnTo) return v.size() == 16 && isHex(v) && v.substr(0, 8) == "00010001";
+    if (d.special == Special::ReturnTo)
+        return v == "self" || (v.size() == 16 && isHex(v) && v.substr(0, 8) == "00010001");
     return false;
 }
 
@@ -194,7 +195,10 @@ WiiOptions resolveWiiOptions(const IniDoc& config, const IniDoc& games, std::str
         else if (d.key == "ios") o.ios = parseIosValue(r.value);
         else if (d.key == "save") o.saveEmu = i == 1;
         else if (d.key == "return_to") {
-            if (r.value == "hbc") {
+            if (r.value == "rivo" || r.value == "self") {
+                c.returnTo = kReturnToRivo;
+                o.returnToRivo = true;
+            } else if (r.value == "hbc") {
                 c.returnTo = kReturnToHbc;
                 o.returnToHbc = true;
             } else if (r.value != "none") {
@@ -243,6 +247,14 @@ GcOptions resolveGcOptions(const IniDoc& config, const IniDoc& games, std::strin
         else if (d.key == "cheats") o.cheats = true;
     }
     return o;
+}
+
+u32 rivoReturnTo(std::span<const u64> installedTitles) {
+    constexpr u64 kChannel = 0x0001000100000000ull;
+    for (u64 t : installedTitles) {
+        if (t == (kChannel | kReturnToRivo)) return kReturnToRivo;
+    }
+    return 0;
 }
 
 u32 hbcReturnTo(std::span<const u64> installedTitles) {

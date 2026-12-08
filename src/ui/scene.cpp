@@ -44,6 +44,8 @@ const char* appCommandName(AppCommand c) {
         case AppCommand::WadActionUninstall: return "wad_action_uninstall";
         case AppCommand::WadActionBackup: return "wad_action_backup";
         case AppCommand::WadConfirmAction: return "wad_confirm_action";
+        case AppCommand::OpenHomebrew: return "open_homebrew";
+        case AppCommand::LaunchHomebrew: return "launch_homebrew";
         case AppCommand::SettingsChanged: return "settings_changed";
         case AppCommand::SaveSettings: return "save_settings";
         case AppCommand::Rescan: return "rescan";

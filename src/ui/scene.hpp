@@ -94,6 +94,8 @@ enum class AppCommand : u8 {
     WadActionUninstall, // M35: user picked an installed title to uninstall
     WadActionBackup,  // M35: user requested full ISFS NAND backup to SD/USB
     WadConfirmAction, // M35: confirmation ChoiceDialog closed
+    OpenHomebrew,     // built-in Homebrew Apps launcher overlay
+    LaunchHomebrew,   // launch selected app from HomebrewScene
 };
 const char* appCommandName(AppCommand c);
 

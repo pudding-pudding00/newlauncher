@@ -226,7 +226,7 @@ void copy_frag_list(FragList *src)
 {
 	if(src == NULL)
 		return;
-	frag_list = malloc(sizeof(FragList)); //internal copy
+	frag_list = memalign(32, sizeof(FragList)); // 32-byte aligned for d2x IOS DMA / DCFlushRange
 	memcpy(frag_list, src, sizeof(FragList));
 }
 

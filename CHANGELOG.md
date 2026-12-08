@@ -5,6 +5,14 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-08
+
+### Fixed
+
+- Return stub (`stub.c`): only run USBv5 host shutdown (`/dev/usb/ven`, `/dev/usb/hid`) when IOS 58 is active
+  (emulators), skipping it under d2x cIOS when returning from Wii games, and bound descriptor cleanup to 250 ms with
+  early exit on timeout so returning via HOME → Wii Menu no longer hangs on a black screen.
+
 ## [0.1.2] - 2026-12-08
 
 ### Changed

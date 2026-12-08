@@ -58,7 +58,8 @@ typedef volatile u32 vu32;
 #define BUFIN (SCRATCH + 0x100u)    // Eingabe für ioctl, 6 Wörter
 #define BUFOUT (SCRATCH + 0x140u)   // Ausgabe für ioctl
 #define PATH (SCRATCH + 0x180u)     // "/dev/sdio/slot0"
-#define TIMEOUT_TICKS (60750000u * 3u)  // Zeitbasis = Busfrequenz / 4, 3 s je Aufruf
+#define TIMEOUT_TICKS (60750000u * 3u)       // Zeitbasis = Busfrequenz / 4, 3 s je Aufruf
+#define CLEANUP_TIMEOUT_TICKS (60750000u / 4u)  // 250 ms fuer Best-Effort-Cleanup
 
 static vu32* uc(u32 addr) { return (vu32*)UNCACHED(addr); }
 
@@ -71,7 +72,8 @@ static u32 timebase(void) {
 }
 
 static void req(u32 cmd, u32 fd, u32 a0, u32 a1, u32 a2, u32 a3, u32 a4);
-static int ipc_try(int* out);
+static int ipc_try_timeout(int* out, u32 timeoutTicks);
+static int ipc_try(int* out) { return ipc_try_timeout(out, TIMEOUT_TICKS); }
 
 static __attribute__((noreturn)) void fail(void) {
     // On real Wii hardware, 0xCC003024=0 does not reboot; ask STM for a hot reset instead.
@@ -93,11 +95,11 @@ static void ctrl(u32 bits) { IPC_PPCCTRL = (IPC_PPCCTRL & CTRL_KEEP) | bits; }
 
 // Schickt REQ ab und wartet auf genau dessen Antwort; fremde Antworten (offene Anfragen des beendeten
 // Programms) werden quittiert und verworfen. Liefert 1 bei Antwort, 0 bei Timeout.
-static int ipc_try(int* out) {
+static int ipc_try_timeout(int* out, u32 timeoutTicks) {
     const u32 me = PHYS(REQ);
     u32 start = timebase();
     while (IPC_PPCCTRL & CTRL_X1) {
-        if (timebase() - start > TIMEOUT_TICKS) return 0;
+        if (timebase() - start > timeoutTicks) return 0;
     }
     IPC_PPCMSG = me;
     ctrl(CTRL_X1);
@@ -118,7 +120,7 @@ static int ipc_try(int* out) {
                 return 1;
             }
         }
-        if (timebase() - start > TIMEOUT_TICKS) return 0;
+        if (timebase() - start > timeoutTicks) return 0;
     }
 }
 
@@ -245,15 +247,18 @@ void stub_main(void) {
     const unsigned char* ext = nlrs_extents(p);
 
     // Offene Deskriptoren des beendeten Programms schließen (Fehler bei unbenutzten sind normal).
+    // USBV5-Host-Shutdown nur unter IOS 58 (Emulatoren); unter d2x cIOS (Wii-Spiele) blockiert /dev/usb/ven
+    // oder wird ohnehin durch IOS_ReloadIOS(58) in newlauncher --from-game ersetzt.
     stage(2);
     drainIpc();
-    usbHostsShutdown();
+    const u32 activeIos = (*uc(0x80003140u)) >> 16;
+    if (activeIos == 58u) usbHostsShutdown();
     for (u32 fd = 0; fd < 32; ++fd) {
         int r = 0;
         req(IOS_CLOSE, fd, 0, 0, 0, 0, 0);
-        (void)ipc_try(&r);
+        if (!ipc_try_timeout(&r, CLEANUP_TIMEOUT_TICKS)) break;
     }
-    usbHostsShutdown();
+    if (activeIos == 58u) usbHostsShutdown();
 
     stage(3);
     // Pfad direkt aus .rodata (MEM1): der Installer hat ihn mit DCFlushRange in den RAM geschrieben. Eine

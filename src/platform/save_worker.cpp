@@ -69,6 +69,17 @@ bool SaveWorker::startBackupAll(std::vector<SaveBatchItem> items, bool autoMode)
     if (running_ || items.empty()) return false;
     join();
     batch_ = std::move(items);
+    batchCollect_ = {};
+    title_.clear();
+    zipPath_.clear();
+    return launch(autoMode ? SaveJobResult::Kind::AutoBackup : SaveJobResult::Kind::BackupAll);
+}
+
+bool SaveWorker::startBackupAll(std::function<std::vector<SaveBatchItem>()> collect, bool autoMode) {
+    if (running_ || !collect) return false;
+    join();
+    batch_.clear();
+    batchCollect_ = std::move(collect);
     title_.clear();
     zipPath_.clear();
     return launch(autoMode ? SaveJobResult::Kind::AutoBackup : SaveJobResult::Kind::BackupAll);
@@ -104,6 +115,10 @@ void* SaveWorker::entry(void* arg) {
             r.detail = b.error().context;
     } else if (self->kind_ == SaveJobResult::Kind::BackupAll || self->kind_ == SaveJobResult::Kind::AutoBackup) {
         r.ok = true;
+        if (self->batchCollect_) {
+            self->batch_ = self->batchCollect_();
+            self->batchCollect_ = {};
+        }
         for (const SaveBatchItem& item : self->batch_) {
             auto b = backupUnitIfChanged(self->fs_, self->dataDir_, item.unit, item.title, self->device_, nowUnix());
             if (!b.isOk()) {

@@ -401,6 +401,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "NintendoWii")
     target_compile_options(nl_forwarder PRIVATE -Wall -Wextra -fno-exceptions -fno-rtti)
     target_link_libraries(nl_forwarder PRIVATE nl_core nl_booter fat ogc)
     ogc_create_dol(nl_forwarder)
+    dkp_add_embedded_binary_library(nl_forwarder_blob nl_forwarder)
 
     set(NL_WII_SOURCES
         src/app/main.cpp
@@ -459,7 +460,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "NintendoWii")
         target_include_directories(${name} PRIVATE ${FREETYPE_STATIC_INCLUDE_DIRS} ${PNG_STATIC_INCLUDE_DIRS} boot/include ${NL_CH_DIR})
         add_dependencies(${name} nl_codehandler)
         target_link_directories(${name} PRIVATE ${FREETYPE_STATIC_LIBRARY_DIRS})
-        target_link_libraries(${name} PRIVATE nl_core nl_fonts nl_booter nl_rstub ${FREETYPE_STATIC_LIBRARIES} ${PNG_STATIC_LIBRARIES} nl_game_booter_blob fat wiiuse bte asnd vorbisidec ogg)
+        target_link_libraries(${name} PRIVATE nl_core nl_fonts nl_booter nl_rstub ${FREETYPE_STATIC_LIBRARIES} ${PNG_STATIC_LIBRARIES} nl_game_booter_blob nl_forwarder_blob fat wiiuse bte asnd vorbisidec ogg)
         # NL_WII_CHEATS=1 (M15): der Booter bringt den Codehandler mit, die Cheat-Szene bietet Wii-Codes an.
         target_compile_definitions(${name} PRIVATE NL_VERSION="${NL_RESOLVED_VERSION}" NL_WII_CHEATS=1)
         if(NL_TLS)

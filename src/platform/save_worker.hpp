@@ -2,6 +2,7 @@
 // M26 Spielstände sichern und wiederherstellen im Hintergrund: ein LWP-Thread, ein Auftrag zugleich. Kein Netz,
 // deshalb nicht im NetService. Der Haupt-Thread holt das Ergebnis mit poll() und loggt die Marker.
 
+#include <functional>
 #include <optional>
 #include <string>
 #include <vector>
@@ -45,6 +46,8 @@ public:
     bool startRestore(SaveUnit u, std::string zipPath, std::string title);
     bool startScan(SaveUnit u);  // Größe und Dateizahl im Hintergrund (liest die ganze Einheit, darf den Haupt-Thread nicht blockieren)
     bool startBackupAll(std::vector<SaveBatchItem> items, bool autoMode = false);
+    // Resolves the batch on the worker thread so the UI thread does no filesystem I/O.
+    bool startBackupAll(std::function<std::vector<SaveBatchItem>()> collect, bool autoMode = false);
     bool running() const { return running_; }
     std::optional<SaveJobResult> poll();  // genau einmal nach dem Ende
     void join();                          // vor dem Aushängen der Laufwerke
@@ -63,6 +66,7 @@ private:
     std::string zipPath_;
     std::string title_;
     std::vector<SaveBatchItem> batch_;
+    std::function<std::vector<SaveBatchItem>()> batchCollect_;
     volatile bool running_ = false;
     std::optional<SaveJobResult> result_;
 };

@@ -8,13 +8,24 @@ namespace {
 
 constexpr std::size_t kMaxPriiloaderDolBytes = 8 * 1024 * 1024;
 
-bool containsAscii(std::span<const u8> haystack, std::string_view needle) {
-    if (needle.empty() || haystack.size() < needle.size()) return false;
-    const auto* begin = haystack.data();
-    const auto* end = begin + haystack.size();
-    const auto* nBegin = reinterpret_cast<const u8*>(needle.data());
-    const auto* nEnd = nBegin + needle.size();
-    return std::search(begin, end, nBegin, nEnd) != end;
+// Match a marker split into two literals so this translation unit (which is also linked into forwarder.dol)
+// never embeds the full contiguous marker string in its own .rodata and falsely matches itself across builds.
+bool containsAscii2(std::span<const u8> haystack, std::string_view a, std::string_view b) {
+    const std::size_t total = a.size() + b.size();
+    if (total == 0 || haystack.size() < total) return false;
+    const auto* const begin = haystack.data();
+    const auto* const end = begin + haystack.size();
+    const auto* const aBegin = reinterpret_cast<const u8*>(a.data());
+    const auto* const aEnd = aBegin + a.size();
+    for (const u8* p = begin; (p = std::search(p, end, aBegin, aEnd)) != end; ++p) {
+        if (static_cast<std::size_t>(end - p) < total) return false;
+        if (std::memcmp(p + a.size(), b.data(), b.size()) == 0) return true;
+    }
+    return false;
+}
+
+bool isRivoDol(std::span<const u8> data) {
+    return containsAscii2(data, "NL_", "READY") && containsAscii2(data, "NL_", "SCENE");
 }
 
 }  // namespace
@@ -44,10 +55,11 @@ bool needsPriiloaderMigration(FileSystem& nandFs, std::span<const u8> forwarderD
     const std::vector<u8>& cur = existing.value();
     if (cur.size() == forwarderDol.size() && std::memcmp(cur.data(), forwarderDol.data(), cur.size()) == 0)
         return false;
-    return containsAscii(cur, "NL_READY") && containsAscii(cur, "NL_SCENE");
+    return isRivoDol(cur);
 }
 
-PriiloaderMigrateOutcome migratePriiloaderToForwarder(FileSystem& nandFs, std::span<const u8> forwarderDol) {
+PriiloaderMigrateOutcome migratePriiloaderToForwarder(FileSystem& nandFs, std::span<const u8> forwarderDol,
+                                                      std::string* errOut) {
     if (forwarderDol.empty()) return PriiloaderMigrateOutcome::NotApplicable;
     const auto existing = nandFs.readAll(kPriiloaderMainBin, kMaxPriiloaderDolBytes);
     if (!existing.isOk()) return PriiloaderMigrateOutcome::NotApplicable;
@@ -55,10 +67,13 @@ PriiloaderMigrateOutcome migratePriiloaderToForwarder(FileSystem& nandFs, std::s
     if (cur.size() == forwarderDol.size() && std::memcmp(cur.data(), forwarderDol.data(), cur.size()) == 0)
         return PriiloaderMigrateOutcome::AlreadyForwarder;
     // Only replace if main.bin is unmistakably a Rivo boot.dol (never touch other apps installed in Priiloader).
-    if (!containsAscii(cur, "NL_READY") || !containsAscii(cur, "NL_SCENE"))
-        return PriiloaderMigrateOutcome::OtherApp;
+    if (!isRivoDol(cur)) return PriiloaderMigrateOutcome::OtherApp;
     const auto w = nandFs.writeAtomic(kPriiloaderMainBin, forwarderDol);
-    return w.isOk() ? PriiloaderMigrateOutcome::Migrated : PriiloaderMigrateOutcome::Failed;
+    if (!w.isOk()) {
+        if (errOut != nullptr) *errOut = w.error().context;
+        return PriiloaderMigrateOutcome::Failed;
+    }
+    return PriiloaderMigrateOutcome::Migrated;
 }
 
 const char* priiloaderMigrateName(PriiloaderMigrateOutcome o) {

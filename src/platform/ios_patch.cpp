@@ -17,9 +17,13 @@ constexpr u32 kSearchStart = 0x93A00000;
 constexpr u32 kSearchEnd = 0x94000000;
 
 // Rechteprüfung im FS-Modul (Thumb-Code): aus dem bedingten Sprung wird ein unbedingter.
-// S1 offen: Muster ist aus öffentlichen Beschreibungen übernommen und auf IOS 58 der echten Wii noch nicht bestätigt.
 constexpr u8 kFsPermOld[] = {0x42, 0x8B, 0xD0, 0x01, 0x25, 0x66};
 constexpr u8 kFsPermNew[] = {0x42, 0x8B, 0xE0, 0x01, 0x25, 0x66};
+// ISFS_SetAttr owner/group permission checks (Thumb: beq +4 -> b +4 before movs r0, #0x66 / -102).
+constexpr u8 kFsSetAttrPt1Old[] = {0x42, 0xAB, 0xD0, 0x02, 0x20, 0x66};
+constexpr u8 kFsSetAttrPt1New[] = {0x42, 0xAB, 0xE0, 0x02, 0x20, 0x66};
+constexpr u8 kFsSetAttrPt2Old[] = {0x2D, 0x00, 0xD0, 0x02, 0x20, 0x66};
+constexpr u8 kFsSetAttrPt2New[] = {0x2D, 0x00, 0xE0, 0x02, 0x20, 0x66};
 
 // IOS ES signature hash-check (Thumb: movs r0, #7 -> movs r0, #0) and AddTicket version check (bcs -> b).
 constexpr u8 kEsHashNewOld[] = {0x20, 0x07, 0x4B, 0x0B};
@@ -55,12 +59,21 @@ IosPatchResult applyIsfsPermissionPatch() {
     u8* const end = reinterpret_cast<u8*>(kSearchEnd);
     DCInvalidateRange(begin, kSearchEnd - kSearchStart);
 
-    IosPatchResult result = IosPatchResult::NotFound;
-    for (u8* p = begin; (p = find(p, end, kFsPermOld, sizeof kFsPermOld)) != nullptr; p += sizeof kFsPermOld) {
-        std::memcpy(p, kFsPermNew, sizeof kFsPermNew);
-        DCFlushRange(p, sizeof kFsPermNew);
-        result = IosPatchResult::Applied;
-    }
+    auto patchAll = [&](const u8* oldPat, const u8* newPat, std::size_t n) -> bool {
+        bool patched = false;
+        for (u8* p = begin; (p = find(p, end, oldPat, n)) != nullptr; p += n) {
+            std::memcpy(p, newPat, n);
+            DCFlushRange(p, n);
+            patched = true;
+        }
+        return patched;
+    };
+
+    const bool permPatched = patchAll(kFsPermOld, kFsPermNew, sizeof kFsPermOld);
+    const bool setAttrPatched = patchAll(kFsSetAttrPt1Old, kFsSetAttrPt1New, sizeof kFsSetAttrPt1Old) |
+                                patchAll(kFsSetAttrPt2Old, kFsSetAttrPt2New, sizeof kFsSetAttrPt2Old);
+
+    IosPatchResult result = (permPatched || setAttrPatched) ? IosPatchResult::Applied : IosPatchResult::NotFound;
     if (result == IosPatchResult::NotFound && find(begin, end, kFsPermNew, sizeof kFsPermNew) != nullptr)
         result = IosPatchResult::Already;
     done = result != IosPatchResult::NotFound;

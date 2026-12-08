@@ -28,7 +28,8 @@ bool needsPriiloaderMigration(FileSystem& nandFs, std::span<const u8> forwarderD
 
 // If Priiloader's installed file on NAND is a direct copy of Rivo's boot.dol, replace it with the embedded
 // forwarder DOL so future self-updates automatically take effect across reboots.
-PriiloaderMigrateOutcome migratePriiloaderToForwarder(FileSystem& nandFs, std::span<const u8> forwarderDol);
+PriiloaderMigrateOutcome migratePriiloaderToForwarder(FileSystem& nandFs, std::span<const u8> forwarderDol,
+                                                      std::string* errOut = nullptr);
 const char* priiloaderMigrateName(PriiloaderMigrateOutcome o);
 
 }  // namespace nl

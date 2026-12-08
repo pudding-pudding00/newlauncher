@@ -2506,9 +2506,11 @@ int main(int argc, char** argv) {
             const nl::SelfUpdateResult r = emu.takeSelfUpdate().value_or(nl::SelfUpdateResult{});
             auto maybeMigratePriiloader = [&]() {
                 if (!ensureNand()) return;
+                std::string err;
                 const nl::PriiloaderMigrateOutcome mo = nl::migratePriiloaderToForwarder(
-                    nandFs, std::span<const u8>(forwarder_dol, static_cast<std::size_t>(forwarder_dol_size)));
-                nl::log::line("NL_PRIILOADER_MIGRATE %s", nl::priiloaderMigrateName(mo));
+                    nandFs, std::span<const u8>(forwarder_dol, static_cast<std::size_t>(forwarder_dol_size)), &err);
+                nl::log::line("NL_PRIILOADER_MIGRATE %s%s%s", nl::priiloaderMigrateName(mo), err.empty() ? "" : " ",
+                              err.c_str());
             };
             char text[256];
             switch (r.outcome) {
@@ -3989,9 +3991,11 @@ int main(int argc, char** argv) {
             case nl::ui::AppCommand::ConfirmPriiloaderMigrate: {
                 nl::log::line("NL_CMD %s %d", nl::ui::appCommandName(cmd), choiceDialog.picked());
                 if (choiceDialog.picked() == 0 && ensureNand()) {
+                    std::string err;
                     const nl::PriiloaderMigrateOutcome mo = nl::migratePriiloaderToForwarder(
-                        nandFs, std::span<const u8>(forwarder_dol, static_cast<std::size_t>(forwarder_dol_size)));
-                    nl::log::line("NL_PRIILOADER_MIGRATE %s", nl::priiloaderMigrateName(mo));
+                        nandFs, std::span<const u8>(forwarder_dol, static_cast<std::size_t>(forwarder_dol_size)), &err);
+                    nl::log::line("NL_PRIILOADER_MIGRATE %s%s%s", nl::priiloaderMigrateName(mo), err.empty() ? "" : " ",
+                                  err.c_str());
                     const bool ok = mo == nl::PriiloaderMigrateOutcome::Migrated ||
                                     mo == nl::PriiloaderMigrateOutcome::AlreadyForwarder;
                     mainScene.showToast(

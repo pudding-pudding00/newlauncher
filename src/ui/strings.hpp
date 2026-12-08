@@ -181,6 +181,20 @@
     X(CoverStorageDevice, "Spielgerät", "Game drive") \
     X(Rescan, "Bibliothek neu scannen", "Rescan library") \
     X(SettingsHelp, "◀▶ Ändern · A Auswählen · B Zurück", "◀▶ Change · A Select · B Back") \
+    X(SettingsHubHelp, "Steuerkreuz/Zeiger Wählen · A Kategorie öffnen · B Schließen", "D-Pad/Pointer Choose · A Open category · B Close") \
+    X(SettingsCatHelp, "◀▶ Ändern · A Auswählen · L/R Kategorie · B Übersicht", "◀▶ Change · A Select · L/R Category · B Overview") \
+    X(SetCatAppearance, "Darstellung & Audio", "Display & Audio") \
+    X(SetCatAppearanceSub, "Sprache, Design, Musik, Banner", "Language, theme, music, banners") \
+    X(SetCatLibrary, "Bibliothek & Cover", "Library & Covers") \
+    X(SetCatLibrarySub, "Quellen, Sortierung, Cover-Cache", "Sources, sorting, cover cache") \
+    X(SetCatGames, "Spiele & Emulatoren", "Games & Emulators") \
+    X(SetCatGamesSub, "Wii, GameCube, VC, Homebrew", "Wii, GameCube, VC, Homebrew") \
+    X(SetCatSaves, "Spielstände & Cloud", "Saves & Cloud") \
+    X(SetCatSavesSub, "Auto-Backup, Sicherung, Cloud", "Auto backup, saves, cloud") \
+    X(SetCatNetwork, "Netzwerk & Tools", "Network & Tools") \
+    X(SetCatNetworkSub, "Wiiload, FTP, Remote, WADs", "Wiiload, FTP, remote, WADs") \
+    X(SetCatSystem, "System & Wartung", "System & Maintenance") \
+    X(SetCatSystemSub, "Kindersicherung, Info, Update", "Parental lock, info, update") \
     X(Rescanning, "Bibliothek wird neu durchsucht …", "Rescanning library …") \
     X(Emulators, "Emulatoren", "Emulators") \
     X(WiiGames, "Wii-Spiele", "Wii games") \
@@ -477,6 +491,9 @@
       "GameCube disc not supported.\nThis drive (vWii / without GameCube ports) cannot read GameCube discs.") \
     X(Channels, "Kanäle", "Channels") \
     X(OptSave, "Spielstände", "Save data") \
+    X(OptVcBoot, "VC-Startmodus", "VC boot mode") \
+    X(ValVcBooter, "Booter (Video-Patch)", "Booter (video patch)") \
+    X(ValVcDirect, "Direkt (System-IOS)", "Direct (System IOS)") \
     X(NoEmuNand, \
       "Kein EmuNAND eingerichtet.\nBitte [emunand] path in config.ini angeben und prüfen, ob der Ordner existiert.", \
       "No EmuNAND configured.\nSet [emunand] path in config.ini and check that the folder exists.") \

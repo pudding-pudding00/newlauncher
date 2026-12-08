@@ -14,7 +14,7 @@ using gfx::FontSize;
 using gfx::FontWeight;
 using gfx::Rect;
 
-constexpr float kCardMaxW = 520.0f, kPad = 16.0f, kTitleH = 36.0f, kRowH = 22.0f, kHelpH = 24.0f;
+constexpr float kCardMaxW = 520.0f, kPad = 14.0f, kTitleH = 34.0f, kRowH = 21.0f, kHelpH = 22.0f;
 
 bool contains(Rect r, float x, float y) { return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h; }
 
@@ -36,7 +36,7 @@ constexpr KeyLabel kLabels[] = {
     {"width", Str::OptWidth},           {"fix480p", Str::OptFix480p},
     {"online", Str::OptOnline},         {"ios", Str::OptIos},
     {"return_to", Str::OptReturnTo},    {"save", Str::OptSave},
-    {"progressive", Str::OptProgressive},
+    {"vc_boot", Str::OptVcBoot},        {"progressive", Str::OptProgressive},
     {"force_wide", Str::OptForceWide},  {"wiiu_wide", Str::OptWiiuWide},
     {"memcard", Str::OptMemcard},       {"memcard_blocks", Str::OptMemcardBlocks},
     {"native_si", Str::OptNativeSi},    {"max_pads", Str::OptMaxPads},
@@ -55,6 +55,7 @@ constexpr ValueLabel kWords[] = {
     {"all", Str::ValAll},         {"off_ext", Str::ValOffExt},    {"low", Str::ValLow},
     {"medium", Str::ValMedium},   {"high", Str::ValHigh},         {"nossl", Str::ValNoSsl},
     {"emu", Str::ValEmulated},    {"multi", Str::ValEmulatedMulti}, {"real", Str::ValReal},
+    {"booter", Str::ValVcBooter}, {"direct", Str::ValVcDirect},
     {"ja", Str::ValLangJa},       {"en", Str::ValLangEn},         {"de", Str::ValLangDe},
     {"fr", Str::ValLangFr},       {"es", Str::ValLangEs},         {"it", Str::ValLangIt},
     {"nl", Str::ValLangNl},       {"zh_s", Str::ValLangZhS},      {"zh_t", Str::ValLangZhT},

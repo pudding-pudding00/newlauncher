@@ -43,6 +43,8 @@ u32 rivoReturnTo(std::span<const u64> installedTitles);
 // return_to = hbc: LULZ, wenn installiert, sonst JODI, sonst 0 (keine Rückkehr).
 u32 hbcReturnTo(std::span<const u64> installedTitles);
 
+enum class VcBootMode : u8 { Auto, Booter, Direct };
+
 struct WiiOptions {
     WiiCfgFields cfg;
     std::optional<u8> ios;         // nullopt = auto
@@ -51,6 +53,7 @@ struct WiiOptions {
     bool cheats = false;           // M15: ausgewählte Gecko-Codes anwenden
     u8 hookType = 1;               // vbi/kpad/joypad/gxdraw/gxflush/ossleep/axframe → 1–7 (0 = ohne Cheats)
     bool saveEmu = false;          // M19: save = emu → Spielstände auf EmuNAND umleiten
+    VcBootMode vcBoot = VcBootMode::Auto;  // vc_boot = auto/booter/direct for SysNAND VC channels
     std::vector<std::string> bad;  // Schlüssel mit unbekanntem Wert
 };
 

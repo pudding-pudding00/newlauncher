@@ -109,4 +109,47 @@ bool settingEnabled(const Config& c, SettingRow r) {
     }
 }
 
+std::span<const SettingRow> categoryRows(SettingCategory c) {
+    static constexpr SettingRow kAppearance[] = {
+        SettingRow::Language, SettingRow::Theme,  SettingRow::DarkFrom, SettingRow::DarkTo, SettingRow::ThemePack,
+        SettingRow::Music,    SettingRow::Volume, SettingRow::Sounds,   SettingRow::Banners,
+    };
+    static constexpr SettingRow kLibrary[] = {
+        SettingRow::Library, SettingRow::Sort,   SettingRow::CoverRegion, SettingRow::CoverAuto,
+        SettingRow::CoverStorage, SettingRow::Rescan, SettingRow::FetchCovers, SettingRow::ClearCovers,
+    };
+    static constexpr SettingRow kGames[] = {
+        SettingRow::WiiGames, SettingRow::GcGames, SettingRow::VcMap, SettingRow::Emulators, SettingRow::HomebrewApps,
+    };
+    static constexpr SettingRow kSaves[] = {
+        SettingRow::AutoSaveBackup, SettingRow::BackupAllSaves, SettingRow::Cloud,
+    };
+    static constexpr SettingRow kNetwork[] = {
+        SettingRow::Wiiload, SettingRow::Remote, SettingRow::Transfer, SettingRow::WadManager,
+    };
+    static constexpr SettingRow kSystem[] = {
+        SettingRow::Parental, SettingRow::Setup,      SettingRow::SysInfo,
+        SettingRow::About,    SettingRow::SelfUpdate, SettingRow::Restart,
+    };
+    switch (c) {
+        case SettingCategory::Appearance: return kAppearance;
+        case SettingCategory::Library: return kLibrary;
+        case SettingCategory::Games: return kGames;
+        case SettingCategory::Saves: return kSaves;
+        case SettingCategory::Network: return kNetwork;
+        case SettingCategory::System: return kSystem;
+        case SettingCategory::Count: break;
+    }
+    return {};
+}
+
+SettingCategory categoryOf(SettingRow r) {
+    for (int i = 0; i < static_cast<int>(SettingCategory::Count); ++i) {
+        const auto cat = static_cast<SettingCategory>(i);
+        for (SettingRow item : categoryRows(cat))
+            if (item == r) return cat;
+    }
+    return SettingCategory::Appearance;
+}
+
 }  // namespace nl

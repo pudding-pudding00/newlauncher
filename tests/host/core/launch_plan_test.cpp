@@ -935,13 +935,23 @@ TEST_CASE("preflightSysChannel: NTSC VC channel forces NTSC 60Hz + main DOL patc
     CHECK_FALSE(oot.value().emuNand.has_value());
     CHECK_FALSE(oot.value().emuNandFull);
     CHECK(oot.value().options.cfg.vidMode == 4);       // Force NTSC 60Hz
-    CHECK(oot.value().options.cfg.patchVidMode == 2);  // Patch all known GXRModeObj structs ("more")
+    CHECK(oot.value().options.cfg.patchVidMode == 3);  // Patch ALL GXRModeObj structs (including custom N64 VC modes)
+    CHECK(oot.value().options.cfg.vipatch == 1);       // VIDTV patch keeps 60Hz audio/video synced on PAL Wiis
 
     auto jp = preflightSysChannel(0x000100014E41434Aull, kD2x, false, defaults);
     REQUIRE(jp.isOk());
     CHECK(jp.value().id6 == "NACJ");
     CHECK(jp.value().options.cfg.vidMode == 4);
-    CHECK(jp.value().options.cfg.patchVidMode == 2);
+    CHECK(jp.value().options.cfg.patchVidMode == 3);
+    CHECK(jp.value().options.cfg.vipatch == 1);
+
+    // Custom VC inject ID (non-PAL 4th char) also gets NTSC 60Hz + Patch All + VIDTV patch.
+    auto inj = preflightSysChannel(0x000100014D4D5231ull, kD2x, false, defaults);
+    REQUIRE(inj.isOk());
+    CHECK(inj.value().id6 == "MMR1");
+    CHECK(inj.value().options.cfg.vidMode == 4);
+    CHECK(inj.value().options.cfg.patchVidMode == 3);
+    CHECK(inj.value().options.cfg.vipatch == 1);
 }
 
 TEST_CASE("preflightSysChannel: PAL VC channel keeps game default video mode") {

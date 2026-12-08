@@ -385,18 +385,24 @@ Result<WiiBootPlan, LaunchError> preflightSysChannel(u64 titleId, const CiosStat
     // SysNAND channels run directly from SysNAND without NAND emulation.
     effective.saveEmu = false;
     // When video mode is left at global default "system" (1), match USB Loader GX / Gecko OS behavior:
-    // NTSC channels ('E'/'J') force NTSC 60Hz + video mode patching so PAL Wiis do not cause 50Hz/60Hz
-    // audio buffer desync; PAL channels ('P'/'D'/'F'/'X'/'Y') use game default (0).
+    // PAL channels ('P'/'D'/'F'/'X'/'Y') use game default (0).
+    // NTSC channels ('E'/'J') and custom VC inject IDs (non-PAL) force NTSC 60Hz + "all" video mode patching
+    // + VIDTV patch so custom N64 VC GXRModeObj structs (e.g. Majora's Mask) stay at true 60Hz without audio desync.
     if (effective.cfg.vidMode == 1) {
         const bool isPal = region == 'P' || region == 'D' || region == 'F' || region == 'X' || region == 'Y';
         if (isPal) {
             effective.cfg.vidMode = 0;
-        } else if (region == 'E' || region == 'J') {
-            effective.cfg.vidMode = 4;       // Force NTSC 60Hz (480p if progressive cable, else 480i 60Hz)
+        } else {
+            effective.cfg.vidMode = 4;  // Force NTSC 60Hz (480p if progressive cable, else 480i 60Hz)
             if (effective.cfg.patchVidMode == 0) {
-                effective.cfg.patchVidMode = 2;  // Patch all known GXRModeObj structs in the main DOL ("more")
+                effective.cfg.patchVidMode = 3;  // Patch ALL GXRModeObj structs in the VC DOL (including custom N64 VC modes)
             }
+            effective.cfg.vipatch = 1;  // VIDTV patch: keeps VI/audio timing synced to 60Hz on PAL Wiis
         }
+    } else if ((effective.cfg.vidMode == 3 || effective.cfg.vidMode == 4 || effective.cfg.vidMode == 5) &&
+               effective.cfg.patchVidMode == 0) {
+        // Explicit forced 60Hz / 480p video mode on a VC channel also needs full GXRModeObj patching.
+        effective.cfg.patchVidMode = 3;
     }
 
     auto plan = buildWiiBootPlan(WiiBootSource::Channel, std::string(id4, 4), false, cios, dryRun, effective, {}, {},

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <span>
 #include <string>
 
 #include "gfx/text.hpp"
@@ -14,7 +15,9 @@ using gfx::FontSize;
 using gfx::FontWeight;
 using gfx::Rect;
 
-constexpr float kCardMaxW = 540.0f, kPad = 20.0f, kPadY = 12.0f, kTitleH = 34.0f, kRowH = 28.0f, kHelpH = 22.0f;
+constexpr float kHubCardW = 568.0f, kCatCardW = 548.0f;
+constexpr float kPad = 20.0f, kPadY = 14.0f, kTitleH = 38.0f, kRowH = 30.0f, kHelpH = 22.0f;
+constexpr float kTileGapX = 12.0f, kTileGapY = 12.0f, kTileH = 112.0f;
 constexpr float kScrollbarW = 10.0f;
 constexpr float kEdgeZoneIn = 34.0f, kEdgeOvershootX = 48.0f, kEdgeOvershootY = 44.0f;
 constexpr float kEdgeSlowMs = 180.0f, kEdgeFastMs = 95.0f;
@@ -25,6 +28,22 @@ const Str kLabels[SettingsScene::kCount] = {
     Str::Emulators, Str::HomebrewAppsSetting, Str::WiiGames, Str::GcGames, Str::AutoSaveBackup, Str::BackupAllSaves, Str::Cloud, Str::Parental, Str::WiiloadSetting, Str::RemoteSetting, Str::TransferSetting, Str::WadManagerSetting, Str::Setup, Str::SysInfo, Str::About, Str::SelfUpdate, Str::RestartSelf,
 };
 
+struct CategoryMeta {
+    Str title;
+    Str subtitle;
+    const char* badge;
+    Color accent;
+};
+
+constexpr CategoryMeta kCatMeta[SettingsScene::kCategoryCount] = {
+    {Str::SetCatAppearance, Str::SetCatAppearanceSub, "UI", Color{42, 162, 232, 255}},
+    {Str::SetCatLibrary, Str::SetCatLibrarySub, "LIB", Color{58, 178, 126, 255}},
+    {Str::SetCatGames, Str::SetCatGamesSub, "EMU", Color{140, 108, 235, 255}},
+    {Str::SetCatSaves, Str::SetCatSavesSub, "SAV", Color{234, 152, 48, 255}},
+    {Str::SetCatNetwork, Str::SetCatNetworkSub, "NET", Color{46, 178, 198, 255}},
+    {Str::SetCatSystem, Str::SetCatSystemSub, "SYS", Color{216, 92, 104, 255}},
+};
+
 bool contains(Rect r, float x, float y) { return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h; }
 
 bool sameSettings(const Config& a, const Config& b) {
@@ -33,7 +52,8 @@ bool sameSettings(const Config& a, const Config& b) {
            a.themeMode == b.themeMode && a.themePack == b.themePack && a.darkFromMin == b.darkFromMin && a.darkToMin == b.darkToMin &&
            a.music == b.music && a.musicVolume == b.musicVolume && a.sounds == b.sounds &&
            a.banners == b.banners &&
-           a.coverRegion == b.coverRegion && a.coverAuto == b.coverAuto && a.autoSaveBackup == b.autoSaveBackup &&
+           a.coverRegion == b.coverRegion && a.coverAuto == b.coverAuto && a.coverStorage == b.coverStorage &&
+           a.autoSaveBackup == b.autoSaveBackup &&
            a.sortOrder == b.sortOrder &&
            a.wiiloadMode == b.wiiloadMode && a.remoteEnabled == b.remoteEnabled;
 }
@@ -117,6 +137,8 @@ std::string SettingsScene::valueTextFor(SettingRow row) const {
 }
 
 void SettingsScene::onEnter() {
+    activeCategory_.reset();
+    tileFocus_ = 0;
     focus_ = 0;
     scroll_ = 0;
     scrollAnim_.snap(0.0f);
@@ -128,32 +150,91 @@ void SettingsScene::onEnter() {
     if (live_ != nullptr) saved_ = *live_;
 }
 
+void SettingsScene::openCategory(SettingCategory c) {
+    activeCategory_ = c;
+    tileFocus_ = static_cast<int>(c);
+    focus_ = 0;
+    scroll_ = 0;
+    scrollAnim_.snap(0.0f);
+    edgeScrollMs_ = 0.0f;
+    holding_ = false;
+    holdMs_ = 0.0f;
+}
+
+void SettingsScene::closeCategory() {
+    activeCategory_.reset();
+    focus_ = 0;
+    scroll_ = 0;
+    scrollAnim_.snap(0.0f);
+    edgeScrollMs_ = 0.0f;
+    holding_ = false;
+    holdMs_ = 0.0f;
+}
+
+std::optional<SettingRow> SettingsScene::focusedRow() const {
+    if (!activeCategory_) return std::nullopt;
+    const auto rows = categoryRows(*activeCategory_);
+    if (focus_ < 0 || focus_ >= static_cast<int>(rows.size())) return std::nullopt;
+    return rows[static_cast<std::size_t>(focus_)];
+}
+
 bool SettingsScene::dirty() const { return live_ != nullptr && !sameSettings(*live_, saved_); }
 
 Rect SettingsScene::cardRect(const UiContext& ctx) const {
-    const float w = ctx.width - 64.0f < kCardMaxW ? ctx.width - 64.0f : kCardMaxW;
-    const int rows = kCount < kVisibleRows ? kCount : kVisibleRows;
-    const float h = kPadY + kTitleH + static_cast<float>(rows) * kRowH + kHelpH + kPadY;
+    if (!activeCategory_) {
+        const float w = std::min(ctx.width - 48.0f, kHubCardW);
+        const float gridH = static_cast<float>(kTileRows) * kTileH + static_cast<float>(kTileRows - 1) * kTileGapY;
+        const float h = kPadY + kTitleH + gridH + 14.0f + kHelpH + kPadY;
+        return Rect{(ctx.width - w) / 2, (ctx.height - h) / 2, w, h};
+    }
+    const auto rows = categoryRows(*activeCategory_);
+    const int rowCount = static_cast<int>(rows.size());
+    const int vis = std::max(5, std::min(rowCount, kVisibleRows));
+    const float w = std::min(ctx.width - 56.0f, kCatCardW);
+    const float h = kPadY + kTitleH + static_cast<float>(vis) * kRowH + 10.0f + kHelpH + kPadY;
     return Rect{(ctx.width - w) / 2, (ctx.height - h) / 2, w, h};
 }
 
-Rect SettingsScene::rowRect(const UiContext& ctx, int row) const {
+Rect SettingsScene::backButtonRect(const UiContext& ctx) const {
     const Rect c = cardRect(ctx);
-    const float sb = kCount > kVisibleRows ? kScrollbarW : 0.0f;
-    return Rect{c.x + kPad, c.y + kPadY + kTitleH + static_cast<float>(row - scroll_) * kRowH, c.w - 2 * kPad - sb,
-                kRowH};
+    return Rect{c.x + kPad, c.y + kPadY + 2.0f, 34.0f, 28.0f};
 }
 
-int SettingsScene::hitTest(const UiContext& ctx, float x, float y) const {
-    for (int i = scroll_; i < kCount && i < scroll_ + kVisibleRows; ++i)
+Rect SettingsScene::tileRect(const UiContext& ctx, int tileIndex) const {
+    const Rect c = cardRect(ctx);
+    const float gridW = c.w - 2 * kPad;
+    const float tileW = (gridW - static_cast<float>(kTileCols - 1) * kTileGapX) / static_cast<float>(kTileCols);
+    const int col = tileIndex % kTileCols;
+    const int row = tileIndex / kTileCols;
+    const float x = c.x + kPad + static_cast<float>(col) * (tileW + kTileGapX);
+    const float y = c.y + kPadY + kTitleH + static_cast<float>(row) * (kTileH + kTileGapY);
+    return Rect{x, y, tileW, kTileH};
+}
+
+Rect SettingsScene::rowRect(const UiContext& ctx, int rowInCategory) const {
+    const Rect c = cardRect(ctx);
+    const int rowCount = activeCategory_ ? static_cast<int>(categoryRows(*activeCategory_).size()) : 0;
+    const float sb = rowCount > kVisibleRows ? kScrollbarW : 0.0f;
+    return Rect{c.x + kPad, c.y + kPadY + kTitleH + static_cast<float>(rowInCategory - scroll_) * kRowH,
+                c.w - 2 * kPad - sb, kRowH};
+}
+
+int SettingsScene::hitTestTile(const UiContext& ctx, float x, float y) const {
+    for (int i = 0; i < kCategoryCount; ++i)
+        if (contains(tileRect(ctx, i), x, y)) return i;
+    return -1;
+}
+
+int SettingsScene::hitTestRow(const UiContext& ctx, float x, float y) const {
+    if (!activeCategory_) return -1;
+    const int rowCount = static_cast<int>(categoryRows(*activeCategory_).size());
+    for (int i = scroll_; i < rowCount && i < scroll_ + kVisibleRows; ++i)
         if (contains(rowRect(ctx, i), x, y)) return i;
     return -1;
 }
 
 void SettingsScene::update(const UiContext& ctx, const InputFrame& in, float dtMs, SceneRequests& out) {
-    FocusSound sound(out, focus_);
     if (pendingAction_ != AppCommand::None) {  // SaveSettings lief im letzten Frame, der Klang auch
-        sound.silence();
         out.command = pendingAction_;
         out.console = pendingConsole_;
         out.pop = true;
@@ -165,13 +246,57 @@ void SettingsScene::update(const UiContext& ctx, const InputFrame& in, float dtM
         return;
     }
 
-    const int hit = in.pointerValid ? hitTest(ctx, in.pointerX, in.pointerY) : -1;
+    auto closeScene = [&]() {
+        out.pop = true;
+        holding_ = false;
+        holdMs_ = 0.0f;
+        if (dirty()) {
+            out.command = AppCommand::SaveSettings;
+            saved_ = *live_;
+        }
+    };
+
+    // --- Mode 1: Category Tile Hub ---
+    if (!activeCategory_) {
+        FocusSound sound(out, tileFocus_);
+        const int hit = in.pointerValid ? hitTestTile(ctx, in.pointerX, in.pointerY) : -1;
+        if (in.pointerValid && in.pointerMoved) {
+            if (hit >= 0) tileFocus_ = hit;
+            keysSincePointerMove_ = false;
+        }
+        const int col = tileFocus_ % kTileCols;
+        const int row = tileFocus_ / kTileCols;
+        if (in.pressed(Action::Left) && col > 0) --tileFocus_;
+        if (in.pressed(Action::Right) && col + 1 < kTileCols && tileFocus_ + 1 < kCategoryCount) ++tileFocus_;
+        if (in.pressed(Action::Up) && row > 0) tileFocus_ -= kTileCols;
+        if (in.pressed(Action::Down) && tileFocus_ + kTileCols < kCategoryCount) tileFocus_ += kTileCols;
+        if (in.pressed(Action::Left) || in.pressed(Action::Right) || in.pressed(Action::Up) || in.pressed(Action::Down))
+            keysSincePointerMove_ = true;
+
+        if (in.pressed(Action::Back) || in.pressed(Action::Home)) {
+            closeScene();
+            return;
+        }
+        const bool pointerOff = in.pointerValid && hit < 0 && !keysSincePointerMove_;
+        if (in.pressed(Action::Confirm) && !pointerOff) {
+            openCategory(static_cast<SettingCategory>(tileFocus_));
+            out.sound = UiSound::Confirm;
+        }
+        return;
+    }
+
+    // --- Mode 2: Category Detail View ---
+    FocusSound sound(out, focus_);
+    const auto rows = categoryRows(*activeCategory_);
+    const int rowCount = static_cast<int>(rows.size());
+    const int hit = in.pointerValid ? hitTestRow(ctx, in.pointerX, in.pointerY) : -1;
+    const bool hitBack = in.pointerValid && contains(backButtonRect(ctx), in.pointerX, in.pointerY);
     if (in.pointerValid && in.pointerMoved) {
         if (hit >= 0) focus_ = hit;
         keysSincePointerMove_ = false;
     }
-    // Lenient pointer edge-scrolling: works near the top/bottom of the list and slightly outside the card.
-    if (in.pointerValid && kCount > kVisibleRows) {
+
+    if (in.pointerValid && rowCount > kVisibleRows) {
         const Rect c = cardRect(ctx);
         const float listTop = c.y + kPadY + kTitleH;
         const float listBot = listTop + static_cast<float>(kVisibleRows) * kRowH;
@@ -182,7 +307,7 @@ void SettingsScene::update(const UiContext& ctx, const InputFrame& in, float dtM
             edgeDir = -1;
             strength = std::clamp((listTop + kEdgeZoneIn - in.pointerY) / (kEdgeZoneIn + kTitleH), 0.0f, 1.0f);
         } else if (inX && in.pointerY > listBot - kEdgeZoneIn && in.pointerY <= c.y + c.h + kEdgeOvershootY &&
-                   scroll_ + kVisibleRows < kCount) {
+                   scroll_ + kVisibleRows < rowCount) {
             edgeDir = 1;
             strength = std::clamp((in.pointerY - (listBot - kEdgeZoneIn)) / (kEdgeZoneIn + kHelpH), 0.0f, 1.0f);
         }
@@ -191,7 +316,7 @@ void SettingsScene::update(const UiContext& ctx, const InputFrame& in, float dtM
             edgeScrollMs_ += dtMs;
             while (edgeScrollMs_ >= stepMs) {
                 edgeScrollMs_ -= stepMs;
-                const int nextScroll = std::clamp(scroll_ + edgeDir, 0, kCount - kVisibleRows);
+                const int nextScroll = std::clamp(scroll_ + edgeDir, 0, rowCount - kVisibleRows);
                 if (nextScroll == scroll_) break;
                 scroll_ = nextScroll;
                 if (focus_ < scroll_) focus_ = scroll_;
@@ -203,35 +328,45 @@ void SettingsScene::update(const UiContext& ctx, const InputFrame& in, float dtM
     } else {
         edgeScrollMs_ = 0.0f;
     }
-    if (in.pressed(Action::Up) && focus_ > 0) --focus_;
-    if (in.pressed(Action::Down) && focus_ + 1 < kCount) ++focus_;
-    if (in.pressed(Action::PrevConsole) && focus_ > 0) focus_ = std::max(0, focus_ - kVisibleRows / 2);
-    if (in.pressed(Action::NextConsole) && focus_ + 1 < kCount)
-        focus_ = std::min(kCount - 1, focus_ + kVisibleRows / 2);
-    if (in.pressed(Action::Up) || in.pressed(Action::Down) || in.pressed(Action::PrevConsole) ||
-        in.pressed(Action::NextConsole))
+
+    if (in.pressed(Action::PrevConsole)) {
+        const int prev = (static_cast<int>(*activeCategory_) + kCategoryCount - 1) % kCategoryCount;
+        openCategory(static_cast<SettingCategory>(prev));
         keysSincePointerMove_ = true;
+        out.sound = UiSound::Move;
+        return;
+    }
+    if (in.pressed(Action::NextConsole)) {
+        const int next = (static_cast<int>(*activeCategory_) + 1) % kCategoryCount;
+        openCategory(static_cast<SettingCategory>(next));
+        keysSincePointerMove_ = true;
+        out.sound = UiSound::Move;
+        return;
+    }
+    if (in.pressed(Action::Up) && focus_ > 0) --focus_;
+    if (in.pressed(Action::Down) && focus_ + 1 < rowCount) ++focus_;
+    if (in.pressed(Action::Up) || in.pressed(Action::Down)) keysSincePointerMove_ = true;
     if (focus_ < scroll_) scroll_ = focus_;
     if (focus_ >= scroll_ + kVisibleRows) scroll_ = focus_ - kVisibleRows + 1;
     scrollAnim_.to(static_cast<float>(scroll_) * kRowH);
     scrollAnim_.update(dtMs);
-    // M24: Loslassen und Fokuswechsel brechen das Halten ab.
-    if (focus_ != static_cast<int>(SettingRow::ClearCovers) || !in.confirmHeld) holding_ = false;
-    if (!holding_) holdMs_ = 0.0f;
-    const bool pointerOff = in.pointerValid && hit < 0 && !keysSincePointerMove_;
 
-    if (in.pressed(Action::Back) || in.pressed(Action::Home)) {
-        out.pop = true;
-        holding_ = false;
-        holdMs_ = 0.0f;
-        if (dirty()) {
-            out.command = AppCommand::SaveSettings;
-            saved_ = *live_;
-        }
+    const SettingRow row = rows[static_cast<std::size_t>(focus_)];
+    // M24: Loslassen und Fokuswechsel brechen das Halten ab.
+    if (row != SettingRow::ClearCovers || !in.confirmHeld) holding_ = false;
+    if (!holding_) holdMs_ = 0.0f;
+
+    if (in.pressed(Action::Home)) {
+        closeScene();
+        return;
+    }
+    if (in.pressed(Action::Back) || (in.pressed(Action::Confirm) && hitBack)) {
+        closeCategory();
+        out.sound = UiSound::Back;
         return;
     }
 
-    const SettingRow row = static_cast<SettingRow>(focus_);
+    const bool pointerOff = in.pointerValid && hit < 0 && !keysSincePointerMove_;
     if (isAction(row)) {
         bool fire = in.pressed(Action::Confirm) && !pointerOff;
         if (row == SettingRow::ClearCovers) {  // M24: nur nach 1 s Halten; Start nur mit frischem Druck
@@ -285,25 +420,95 @@ void SettingsScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
     const gfx::FontFace& label = ctx.fonts->face(FontSize::Body, FontWeight::Regular);
     const gfx::FontFace& value = ctx.fonts->face(FontSize::Body, FontWeight::Medium);
     const gfx::FontFace& small = ctx.fonts->face(FontSize::Small, FontWeight::Regular);
-    gfx::drawTextEllipsis(dl, head, card.x + kPad, card.y + kPadY + head.ascent, card.w - 2 * kPad - 56.0f,
-                          tr(Str::Settings), t.text);
+    const gfx::FontFace& smallMed = ctx.fonts->face(FontSize::Small, FontWeight::Medium);
+
+    // --- Mode 1: Category Tile Hub ---
+    if (!activeCategory_) {
+        gfx::drawTextEllipsis(dl, head, card.x + kPad, card.y + kPadY + head.ascent, card.w - 2 * kPad,
+                              tr(Str::Settings), t.text);
+
+        for (int i = 0; i < kCategoryCount; ++i) {
+            const Rect r = tileRect(ctx, i);
+            const bool focused = i == tileFocus_;
+            const CategoryMeta& m = kCatMeta[i];
+            const auto cat = static_cast<SettingCategory>(i);
+            const int count = static_cast<int>(categoryRows(cat).size());
+
+            gfx::wiiButton(dl, s, r, 14.0f, focused ? t.tileFocus : t.tile, t.barBorder, focused, t.accent);
+
+            // Colored category badge pill top-left
+            const Rect badge{r.x + 12.0f, r.y + 12.0f, 38.0f, 22.0f};
+            gfx::roundRect(dl, s, badge, 11.0f, m.accent);
+            const float bw = gfx::measureText(smallMed, m.badge);
+            gfx::drawText(dl, smallMed, badge.x + (badge.w - bw) / 2.0f,
+                          badge.y + badge.h / 2.0f + (smallMed.ascent - smallMed.descent) / 2.0f, m.badge,
+                          Color{255, 255, 255, 255});
+
+            // Item count top-right
+            char cntBuf[12];
+            std::snprintf(cntBuf, sizeof cntBuf, "%d", count);
+            const float cw = gfx::measureText(small, cntBuf);
+            gfx::drawText(dl, small, r.x + r.w - 12.0f - cw, badge.y + badge.h / 2.0f + (small.ascent - small.descent) / 2.0f,
+                          cntBuf, t.textMuted);
+
+            // Category title
+            const float titleY = r.y + 44.0f + value.ascent;
+            gfx::drawTextEllipsis(dl, value, r.x + 12.0f, titleY, r.w - 24.0f, tr(m.title), t.text);
+
+            // Subtitle (up to 2 lines)
+            const std::string_view sub = tr(m.subtitle);
+            gfx::Line lines[2];
+            const int nLines = gfx::wrapText(small, sub, r.w - 24.0f, std::span<gfx::Line>(lines, 2));
+            float subY = titleY + value.descent + 6.0f + small.ascent;
+            for (int li = 0; li < nLines; ++li) {
+                gfx::drawTextEllipsis(dl, small, r.x + 12.0f, subY, r.w - 24.0f,
+                                      sub.substr(lines[li].start, lines[li].length), t.text2);
+                subY += small.lineHeight;
+            }
+        }
+
+        const float helpBase = card.y + card.h - kPadY - small.descent;
+        gfx::drawTextEllipsis(dl, small, card.x + kPad, helpBase, card.w - 2 * kPad, tr(Str::SettingsHubHelp),
+                              t.textMuted);
+        return;
+    }
+
+    // --- Mode 2: Category Detail View ---
+    const int catIdx = static_cast<int>(*activeCategory_);
+    const CategoryMeta& m = kCatMeta[catIdx];
+    const auto rows = categoryRows(*activeCategory_);
+    const int rowCount = static_cast<int>(rows.size());
+
+    // Back pill button
+    const Rect backR = backButtonRect(ctx);
+    gfx::wiiButton(dl, s, backR, 14.0f, t.tile, t.barBorder, false, t.accent);
+    const float backW = gfx::measureText(value, "<");
+    gfx::drawText(dl, value, backR.x + (backR.w - backW) / 2.0f,
+                  backR.y + backR.h / 2.0f + (value.ascent - value.descent) / 2.0f, "<", t.text);
+
+    // Category title
+    const float titleX = backR.x + backR.w + 12.0f;
+    gfx::drawTextEllipsis(dl, head, titleX, card.y + kPadY + head.ascent, card.x + card.w - kPad - titleX - 64.0f,
+                          tr(m.title), t.text);
+
     char posBuf[24];
-    std::snprintf(posBuf, sizeof posBuf, "%d / %d", focus_ + 1, kCount);
+    std::snprintf(posBuf, sizeof posBuf, "%d / %d", catIdx + 1, kCategoryCount);
     const float posW = gfx::measureText(small, posBuf);
     gfx::drawText(dl, small, card.x + card.w - kPad - posW, card.y + kPadY + head.ascent, posBuf, t.textMuted);
 
     const float listTop = card.y + kPadY + kTitleH;
-    const float listH = static_cast<float>(kCount < kVisibleRows ? kCount : kVisibleRows) * kRowH;
-    const float sb = kCount > kVisibleRows ? kScrollbarW : 0.0f;
+    const int vis = std::min(rowCount, kVisibleRows);
+    const float listH = static_cast<float>(vis) * kRowH;
+    const float sb = rowCount > kVisibleRows ? kScrollbarW : 0.0f;
     const float rowW = card.w - 2 * kPad - sb;
     const float scrollPx = scrollAnim_.value();
 
     dl.setClip(Rect{card.x + kPad - 6.0f, listTop, rowW + 12.0f, listH});
-    for (int i = 0; i < kCount; ++i) {
+    for (int i = 0; i < rowCount; ++i) {
         const float y = listTop + static_cast<float>(i) * kRowH - scrollPx;
         if (y + kRowH < listTop || y > listTop + listH) continue;
         const Rect r{card.x + kPad, y, rowW, kRowH};
-        const SettingRow row = static_cast<SettingRow>(i);
+        const SettingRow row = rows[static_cast<std::size_t>(i)];
         const bool enabled = live_ == nullptr || settingEnabled(*live_, row);
         if (i == focus_)
             gfx::wiiButton(dl, s, Rect{r.x - 4, r.y + 1, r.w + 8, r.h - 2}, (r.h - 2) * 0.5f, t.tileFocus, t.barBorder,
@@ -320,8 +525,8 @@ void SettingsScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
             gfx::drawText(dl, small, r.x + r.w - 8 - vw - 10 - hw, base, hint, t.textMuted);
             labelMax -= hw + 10;
         }
-        gfx::drawTextEllipsis(dl, label, r.x + 8, base, labelMax > 0 ? labelMax : 0, tr(kLabels[i]),
-                              isAction(row) ? t.accent : fg);
+        gfx::drawTextEllipsis(dl, label, r.x + 8, base, labelMax > 0 ? labelMax : 0,
+                              tr(kLabels[static_cast<int>(row)]), isAction(row) ? t.accent : fg);
         if (!v.empty()) gfx::drawText(dl, value, r.x + r.w - 8 - vw, base, v, fg);
         if (row == SettingRow::ClearCovers && holding_) {  // M24: Fortschritt beim Halten
             const float p = std::min(holdProgress(), 1.0f);
@@ -330,12 +535,12 @@ void SettingsScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
     }
     dl.clearClip();
 
-    if (kCount > kVisibleRows) {
+    if (rowCount > kVisibleRows) {
         const float trackX = card.x + card.w - kPad - 4.0f;
         const float trackTop = listTop + 4.0f;
         const float trackH = listH - 8.0f;
-        const float maxScrollPx = static_cast<float>(kCount - kVisibleRows) * kRowH;
-        const float thumbH = std::max(24.0f, trackH * (static_cast<float>(kVisibleRows) / static_cast<float>(kCount)));
+        const float maxScrollPx = static_cast<float>(rowCount - kVisibleRows) * kRowH;
+        const float thumbH = std::max(24.0f, trackH * (static_cast<float>(kVisibleRows) / static_cast<float>(rowCount)));
         const float frac = maxScrollPx > 0.0f ? std::clamp(scrollPx / maxScrollPx, 0.0f, 1.0f) : 0.0f;
         const float thumbY = trackTop + frac * (trackH - thumbH);
         Color trackCol = t.barBorder;
@@ -345,7 +550,7 @@ void SettingsScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
     }
 
     const float helpBase = card.y + card.h - kPadY - small.descent;
-    gfx::drawTextEllipsis(dl, small, card.x + kPad, helpBase, card.w - 2 * kPad, tr(Str::SettingsHelp), t.textMuted);
+    gfx::drawTextEllipsis(dl, small, card.x + kPad, helpBase, card.w - 2 * kPad, tr(Str::SettingsCatHelp), t.textMuted);
 }
 
 }  // namespace nl::ui

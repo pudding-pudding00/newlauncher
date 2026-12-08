@@ -220,7 +220,11 @@ Rect DetailsScene::cheatsRect(const UiContext& ctx) const {
 
 Rect DetailsScene::saveRect(const UiContext& ctx) const {
     const Rect upper = cheatsRect(ctx);
-    const float dx = hasCheats_ || hasN64_ ? kButtonW + 16.0f : 0.0f;  // allein steht sie links
+    if (hasN64_) {
+        constexpr float kSaveW = 112.0f;
+        return Rect{upper.x + (2 * kButtonW + 16.0f) - kSaveW, upper.y, kSaveW, kMethodH};
+    }
+    const float dx = hasCheats_ ? kButtonW + 16.0f : 0.0f;  // allein steht sie links
     return Rect{upper.x + dx, upper.y, kButtonW, kMethodH};
 }
 
@@ -253,11 +257,22 @@ void DetailsScene::update(const UiContext& ctx, const InputFrame& in, float, Sce
         clockMinute_ = ctx.minuteOfDay;
         formatClock(clockMinute_, clock_, sizeof clock_);
     }
+    const auto methodRect = [&]() -> Rect {
+        const Rect upper = cheatsRect(ctx);
+        const float fullW = 2 * kButtonW + 16.0f;
+        const float w = hasSave_ ? (fullW - 112.0f - 12.0f) : fullW;
+        return Rect{upper.x, upper.y, w, kMethodH};
+    };
+    const auto hasGameOptions = [&]() -> bool {
+        return hasGame_ &&
+               (game_.console == Console::Wii || game_.console == Console::Gc || (hasN64_ && n64_.available(N64Method::Vc)));
+    };
     int hit = -1;
     if (in.pointerValid) {
         for (int i = 0; i < 2; ++i)
             if (contains(buttonRect(ctx, i), in.pointerX, in.pointerY)) hit = i;
         if (hasCheats_ && contains(cheatsRect(ctx), in.pointerX, in.pointerY)) hit = kFocusCheats;
+        if (hasN64_ && contains(methodRect(), in.pointerX, in.pointerY)) hit = kFocusMethod;
         if (hasSave_ && contains(saveRect(ctx), in.pointerX, in.pointerY)) hit = kFocusSave;
         if (hasCategories() && contains(categoriesRect(ctx), in.pointerX, in.pointerY)) hit = kFocusCategories;
         if (in.pointerMoved) {
@@ -265,18 +280,21 @@ void DetailsScene::update(const UiContext& ctx, const InputFrame& in, float, Sce
             keysSincePointerMove_ = false;
         }
     }
+    auto stepN64Choice = [&](int dir) {
+        int c = choice_;
+        do c = (c + dir + kChoiceCount) % kChoiceCount;
+        while (!choiceAllowed(c));
+        choice_ = c;
+        refreshN64Text();
+        out.command = AppCommand::SetN64Method;
+        out.game = &game_;
+        out.n64Choice = static_cast<u8>(choice_);
+    };
     if (focus_ == kFocusMethod) {
         const int dir = in.pressed(Action::Right) ? 1 : in.pressed(Action::Left) ? -1 : 0;
         if (dir != 0) {
             keysSincePointerMove_ = true;
-            int c = choice_;
-            do c = (c + dir + kChoiceCount) % kChoiceCount;
-            while (!choiceAllowed(c));
-            choice_ = c;
-            refreshN64Text();
-            out.command = AppCommand::SetN64Method;
-            out.game = &game_;
-            out.n64Choice = static_cast<u8>(choice_);
+            stepN64Choice(dir);
             return;
         }
         if (in.pressed(Action::Down)) {
@@ -321,7 +339,7 @@ void DetailsScene::update(const UiContext& ctx, const InputFrame& in, float, Sce
         out.pop = true;
         return;
     }
-    if (in.pressed(Action::Options) && hasGame_ && (game_.console == Console::Wii || game_.console == Console::Gc)) {
+    if (in.pressed(Action::Options) && hasGameOptions()) {
         out.command = AppCommand::OpenOptions;
         out.game = &game_;
         return;
@@ -332,6 +350,11 @@ void DetailsScene::update(const UiContext& ctx, const InputFrame& in, float, Sce
         return;
     }
     const bool pointerOff = in.pointerValid && hit < 0 && !keysSincePointerMove_;
+    if (in.pressed(Action::Confirm) && !pointerOff && focus_ == kFocusMethod && hasGame_) {
+        stepN64Choice(1);
+        out.sound = UiSound::Confirm;
+        return;
+    }
     if (in.pressed(Action::Confirm) && !pointerOff && focus_ == kFocusCheats && hasGame_) {
         out.command = AppCommand::OpenCheats;
         out.game = &game_;
@@ -430,10 +453,11 @@ void DetailsScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
     if (hasN64_) {
         const Rect b0 = buttonRect(ctx, 0);
         const Rect upper = cheatsRect(ctx);
-        const Rect row{upper.x, upper.y, hasSave_ ? kButtonW : 2 * kButtonW + 16.0f, kMethodH};
+        const float fullW = 2 * kButtonW + 16.0f;
+        const Rect row{upper.x, upper.y, hasSave_ ? (fullW - 112.0f - 12.0f) : fullW, kMethodH};
         const bool focused = focus_ == kFocusMethod;
         gfx::wiiButton(dl, s, row, kMethodH / 2, focused ? t.tileFocus : t.tile, t.barBorder, focused, t.accent);
-        gfx::drawTextEllipsis(dl, body, row.x + 16, row.y + row.h / 2 + (body.ascent - body.descent) / 2, row.w - 32, method_, t.text);
+        gfx::drawTextEllipsis(dl, body, row.x + 14, row.y + row.h / 2 + (body.ascent - body.descent) / 2, row.w - 28, method_, t.text);
         if (hint_[0] != '\0')
             gfx::drawTextEllipsis(dl, body, b0.x, b0.y + kButtonH + 12 + body.ascent, w, hint_, t.text2);
     }
@@ -484,9 +508,10 @@ void DetailsScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
     // Infoleiste: Tastenhilfe, Uhrzeit
     const float top = ctx.height - kInfoBarH;
     gfx::wiiBar(dl, s, Rect{0, top, ctx.width, kInfoBarH}, t.bar, t.barBorder, t.accent, false);
+    const bool showOptionsHint =
+        game_.console == Console::Wii || game_.console == Console::Gc || (hasN64_ && n64_.available(N64Method::Vc));
     gfx::drawTextEllipsis(dl, body, kMargin, top + 36 + (body.ascent - body.descent) / 2, ctx.width - 2 * kMargin - 80,
-                          tr(game_.console == Console::Wii || game_.console == Console::Gc ? Str::DetailsHelpOptions
-                                                                                            : Str::DetailsHelp),
+                          tr(showOptionsHint ? Str::DetailsHelpOptions : Str::DetailsHelp),
                           t.text2);
     const gfx::FontFace& clock = ctx.fonts->face(FontSize::Body, FontWeight::Medium);
     const float cw = gfx::measureText(clock, clock_);

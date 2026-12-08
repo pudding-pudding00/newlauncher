@@ -33,8 +33,18 @@ struct Fixture {
         return r;
     }
     void focusRow(SettingRow row) {
-        for (int i = 0; i < static_cast<int>(row); ++i) press(Action::Down);
-        REQUIRE(s.focus() == static_cast<int>(row));
+        const SettingCategory cat = categoryOf(row);
+        s.openCategory(cat);
+        const auto rows = categoryRows(cat);
+        int idx = 0;
+        for (int i = 0; i < static_cast<int>(rows.size()); ++i)
+            if (rows[static_cast<std::size_t>(i)] == row) idx = i;
+        for (int i = 0; i < idx; ++i) press(Action::Down);
+        REQUIRE(s.focusedRow() == row);
+    }
+    SceneRequests closeSettings() {
+        if (s.inCategory()) press(Action::Back);
+        return press(Action::Back);
     }
 };
 }  // namespace
@@ -48,6 +58,7 @@ TEST_CASE_FIXTURE(Fixture, "Overlay, Fokus 0 nach onEnter, Befehlsnamen") {
 }
 
 TEST_CASE_FIXTURE(Fixture, "rechts auf Sprache ändert Config und meldet SettingsChanged") {
+    focusRow(SettingRow::Language);
     const SceneRequests r = press(Action::Right);
     CHECK(cfg.language == Config::Language::De);
     CHECK(r.command == AppCommand::SettingsChanged);
@@ -71,16 +82,18 @@ TEST_CASE_FIXTURE(Fixture, "B ohne Änderung schließt ohne SaveSettings") {
 }
 
 TEST_CASE_FIXTURE(Fixture, "B nach Änderung meldet SaveSettings") {
+    focusRow(SettingRow::Language);
     press(Action::Right);
-    const SceneRequests r = press(Action::Back);
+    const SceneRequests r = closeSettings();
     CHECK(r.pop);
     CHECK(r.command == AppCommand::SaveSettings);
 }
 
 TEST_CASE_FIXTURE(Fixture, "B nach Hin- und Zurückschalten speichert nicht") {
+    focusRow(SettingRow::Language);
     press(Action::Right);
     press(Action::Left);
-    CHECK(press(Action::Back).command == AppCommand::None);
+    CHECK(closeSettings().command == AppCommand::None);
 }
 
 TEST_CASE_FIXTURE(Fixture, "Lautstärke ausgegraut bei Musik aus") {
@@ -91,7 +104,7 @@ TEST_CASE_FIXTURE(Fixture, "Lautstärke ausgegraut bei Musik aus") {
     CHECK(cfg.musicVolume == Config{}.musicVolume);
     CHECK(r.command == AppCommand::None);
     press(Action::Down);
-    CHECK(s.focus() == static_cast<int>(SettingRow::Sounds));  // Fokus überspringt nichts
+    CHECK(s.focusedRow() == SettingRow::Sounds);  // Fokus überspringt nichts
 }
 
 TEST_CASE_FIXTURE(Fixture, "A auf VC-Injects zuordnen ohne Änderungen") {
@@ -147,52 +160,42 @@ TEST_CASE_FIXTURE(Fixture, "A auf Einrichtung öffnet den Assistenten (M13)") {
     CHECK(std::string(appCommandName(AppCommand::OpenSetup)) == "open_setup");
 }
 
-TEST_CASE_FIXTURE(Fixture, "Karte passt in 480 Zeilen, die Liste scrollt mit dem Fokus (M27)") {
+TEST_CASE_FIXTURE(Fixture, "Karte passt in 480 Zeilen für Kachel-Übersicht und alle Kategorien") {
     ctx.height = 480.0f;
-    constexpr int kVisible = SettingsScene::kVisibleRows;
-    REQUIRE(SettingsScene::kCount > kVisible);
-    const gfx::Rect first = s.rowRect(ctx, 0);
-    const gfx::Rect lastVisible = s.rowRect(ctx, kVisible - 1);
-    CHECK(first.y >= 0.0f);
-    CHECK(lastVisible.y + lastVisible.h + 22.0f + 12.0f <= 480.0f + 0.5f);  // help bar + padding
-    CHECK(s.scroll() == 0);
-    focusRow(static_cast<SettingRow>(SettingsScene::kCount - 1));
-    CHECK(s.scroll() == SettingsScene::kCount - kVisible);
-    const gfx::Rect last = s.rowRect(ctx, SettingsScene::kCount - 1);
-    CHECK(last.y == doctest::Approx(lastVisible.y));  // letzte Zeile sitzt jetzt unten in der Karte
-    for (int i = 0; i < SettingsScene::kCount; ++i) press(Action::Up);
-    CHECK(s.focus() == 0);
-    CHECK(s.scroll() == 0);
+    // Hub tiles fit in 480p
+    const gfx::Rect firstTile = s.tileRect(ctx, 0);
+    const gfx::Rect lastTile = s.tileRect(ctx, SettingsScene::kCategoryCount - 1);
+    CHECK(firstTile.y >= 0.0f);
+    CHECK(lastTile.y + lastTile.h + 22.0f + 14.0f <= 480.0f + 0.5f);
+    // Every category detail view fits in 480p without clipping
+    for (int ci = 0; ci < SettingsScene::kCategoryCount; ++ci) {
+        const auto cat = static_cast<SettingCategory>(ci);
+        s.openCategory(cat);
+        const int n = static_cast<int>(categoryRows(cat).size());
+        const gfx::Rect first = s.rowRect(ctx, 0);
+        const gfx::Rect last = s.rowRect(ctx, n - 1);
+        CHECK(first.y >= 0.0f);
+        CHECK(last.y + last.h + 22.0f + 14.0f <= 480.0f + 0.5f);
+    }
 }
 
-TEST_CASE_FIXTURE(Fixture, "Settings: PrevConsole/NextConsole page-scroll and pointer edge-scroll") {
-    CHECK(s.focus() == 0);
-    press(Action::NextConsole);
-    CHECK(s.focus() == SettingsScene::kVisibleRows / 2);
-    press(Action::PrevConsole);
-    CHECK(s.focus() == 0);
-
-    // Hover slightly below the bottom of the list (lenient overshoot) to trigger pointer edge-scrolling.
-    const gfx::Rect bottomRow = s.rowRect(ctx, SettingsScene::kVisibleRows - 1);
+TEST_CASE_FIXTURE(Fixture, "Settings: Zeiger wählt Kategorie-Kachel und L/R wechselt Kategorien") {
+    const gfx::Rect tile2 = s.tileRect(ctx, 2);
     InputFrame pf;
     pf.pointerValid = true;
-    pf.pointerX = bottomRow.x + bottomRow.w / 2;
-    pf.pointerY = bottomRow.y + bottomRow.h + 20.0f;
-    for (int i = 0; i < 20; ++i) {
-        SceneRequests r;
-        s.update(ctx, pf, 16.0f, r);
-    }
-    const int scrolledDown = s.scroll();
-    CHECK(scrolledDown > 0);
-
-    // Hover slightly above the top of the list (lenient overshoot) to scroll back up.
-    const gfx::Rect topRow = s.rowRect(ctx, scrolledDown);
-    pf.pointerY = topRow.y - 24.0f;
-    for (int i = 0; i < 40; ++i) {
-        SceneRequests r;
-        s.update(ctx, pf, 16.0f, r);
-    }
-    CHECK(s.scroll() < scrolledDown);
+    pf.pointerMoved = true;
+    pf.pointerX = tile2.x + tile2.w / 2;
+    pf.pointerY = tile2.y + tile2.h / 2;
+    SceneRequests r;
+    s.update(ctx, pf, 16.0f, r);
+    CHECK(s.tileFocus() == 2);
+    CHECK(press(Action::Confirm).sound == UiSound::Confirm);
+    CHECK(s.inCategory());
+    CHECK(s.activeCategory() == SettingCategory::Games);
+    press(Action::NextConsole);
+    CHECK(s.activeCategory() == SettingCategory::Saves);
+    press(Action::PrevConsole);
+    CHECK(s.activeCategory() == SettingCategory::Games);
 }
 
 TEST_CASE_FIXTURE(Fixture, "A auf Cloud-Spielstände öffnet das Cloud-Menü (M27)") {
@@ -265,14 +268,14 @@ TEST_CASE_FIXTURE(Fixture, "Cover-Cache löschen: Fokuswechsel und B brechen ab,
     SceneRequests r;
     s.update(ctx, heldA(true), 16, r);
     for (int i = 0; i < 20; ++i) s.update(ctx, heldA(false), 16, r);
-    InputFrame down = heldA(false);
-    down.actions = 1u << static_cast<u32>(Action::Down);
+    InputFrame moveAway = heldA(false);
+    moveAway.actions = 1u << static_cast<u32>(Action::Up);
     r = {};
-    s.update(ctx, down, 16, r);
+    s.update(ctx, moveAway, 16, r);
     CHECK(s.holdProgress() == 0.0f);
-    InputFrame up = heldA(false);  // A noch gehalten, Fokus zurück: kein Start
-    up.actions = 1u << static_cast<u32>(Action::Up);
-    s.update(ctx, up, 16, r);
+    InputFrame moveBack = heldA(false);  // A noch gehalten, Fokus zurück: kein Start
+    moveBack.actions = 1u << static_cast<u32>(Action::Down);
+    s.update(ctx, moveBack, 16, r);
     for (int i = 0; i < 80; ++i) {
         r = {};
         s.update(ctx, heldA(false), 16, r);
@@ -286,12 +289,14 @@ TEST_CASE_FIXTURE(Fixture, "Cover-Cache löschen: Fokuswechsel und B brechen ab,
     back.actions = 1u << static_cast<u32>(Action::Back);
     r = {};
     s.update(ctx, back, 16, r);
-    CHECK(r.pop);
+    CHECK_FALSE(s.inCategory());
     CHECK(r.command == AppCommand::None);
     CHECK(s.holdProgress() == 0.0f);
+    CHECK(press(Action::Back).pop);
 }
 
 TEST_CASE_FIXTURE(Fixture, "Cover-Cache löschen nach geänderter Einstellung: erst SaveSettings, dann ClearCovers (M24)") {
+    focusRow(SettingRow::Language);
     press(Action::Right);  // Sprache geändert
     focusRow(SettingRow::ClearCovers);
     SceneRequests r;
@@ -308,6 +313,7 @@ TEST_CASE_FIXTURE(Fixture, "Cover-Cache löschen nach geänderter Einstellung: e
 }
 
 TEST_CASE_FIXTURE(Fixture, "A auf Bibliothek neu scannen nach Änderung") {
+    focusRow(SettingRow::Language);
     press(Action::Right);
     focusRow(SettingRow::Rescan);
     const SceneRequests first = press(Action::Confirm);
@@ -320,6 +326,7 @@ TEST_CASE_FIXTURE(Fixture, "A auf Bibliothek neu scannen nach Änderung") {
 }
 
 TEST_CASE_FIXTURE(Fixture, "Zeiger auf Zeile 3 setzt Fokus 3") {
+    s.openCategory(SettingCategory::Appearance);
     const gfx::Rect r = s.rowRect(ctx, 3);
     InputFrame f;
     f.pointerValid = true;
@@ -332,10 +339,31 @@ TEST_CASE_FIXTURE(Fixture, "Zeiger auf Zeile 3 setzt Fokus 3") {
 }
 
 TEST_CASE_FIXTURE(Fixture, "kein Umlauf am Listenrand") {
+    s.openCategory(SettingCategory::Appearance);
+    const int n = static_cast<int>(categoryRows(SettingCategory::Appearance).size());
     press(Action::Up);
     CHECK(s.focus() == 0);
-    for (int i = 0; i < static_cast<int>(SettingRow::Count) + 2; ++i) press(Action::Down);
-    CHECK(s.focus() == static_cast<int>(SettingRow::Count) - 1);
+    for (int i = 0; i < n + 2; ++i) press(Action::Down);
+    CHECK(s.focus() == n - 1);
+}
+
+TEST_CASE_FIXTURE(Fixture, "Kategorie-Kacheln: 3x2 Navigation, Öffnen, L/R-Wechsel und Zurück") {
+    CHECK_FALSE(s.inCategory());
+    CHECK(s.tileFocus() == 0);
+    press(Action::Right);
+    CHECK(s.tileFocus() == 1);
+    press(Action::Down);
+    CHECK(s.tileFocus() == 4);  // Network
+    CHECK(press(Action::Confirm).sound == UiSound::Confirm);
+    CHECK(s.inCategory());
+    CHECK(s.activeCategory() == SettingCategory::Network);
+    press(Action::NextConsole);
+    CHECK(s.activeCategory() == SettingCategory::System);
+    press(Action::PrevConsole);
+    CHECK(s.activeCategory() == SettingCategory::Network);
+    CHECK(press(Action::Back).sound == UiSound::Back);
+    CHECK_FALSE(s.inCategory());
+    CHECK(press(Action::Back).pop);
 }
 
 TEST_CASE_FIXTURE(Fixture, "draw in 640 und 854, beide Sprachen: keine verworfenen Quads, alles im Bild") {
@@ -360,6 +388,7 @@ TEST_CASE_FIXTURE(Fixture, "draw in 640 und 854, beide Sprachen: keine verworfen
 }
 
 TEST_CASE_FIXTURE(Fixture, "Klänge: Wert ändern Confirm, Fokus runter Move, ausgegraut still, B Back, Aktion Confirm") {
+    focusRow(SettingRow::Language);
     CHECK(press(Action::Right).sound == UiSound::Confirm);
     CHECK(press(Action::Down).sound == UiSound::Move);
     CHECK(press(Action::Right).sound == UiSound::Confirm);  // Theme
@@ -377,7 +406,7 @@ TEST_CASE_FIXTURE(Fixture, "Hinweis „nach Neustart“ vergleicht mit den Quell
     focusRow(SettingRow::Library);
     press(Action::Right);  // Auto → USB
     CHECK(s.restartHintShown());
-    press(Action::Back);   // gespeichert, geschlossen
+    closeSettings();   // gespeichert, geschlossen
     s.onEnter();           // wieder geöffnet: Neustart steht weiter aus
     CHECK(s.restartHintShown());
     focusRow(SettingRow::Library);
@@ -430,7 +459,7 @@ TEST_CASE_FIXTURE(Fixture, "Zeile Cover automatisch: Ein/Aus, Änderung macht di
     const SceneRequests r = press(Action::Confirm);
     CHECK_FALSE(cfg.coverAuto);
     CHECK(r.command == AppCommand::SettingsChanged);
-    CHECK(press(Action::Back).command == AppCommand::SaveSettings);  // geändert → speichern
+    CHECK(closeSettings().command == AppCommand::SaveSettings);  // geändert → speichern
     for (Lang lang : {Lang::De, Lang::En}) {
         setLanguage(lang);
         CHECK(std::string(tr(Str::CoverAuto)) ==
@@ -443,7 +472,7 @@ TEST_CASE_FIXTURE(Fixture, "Zeile Banner: Ein/Aus, Änderung macht dirty (M18)")
     const SceneRequests r = press(Action::Confirm);
     CHECK_FALSE(cfg.banners);
     CHECK(r.command == AppCommand::SettingsChanged);
-    CHECK(press(Action::Back).command == AppCommand::SaveSettings);  // geändert → speichern
+    CHECK(closeSettings().command == AppCommand::SaveSettings);  // geändert → speichern
     for (Lang lang : {Lang::De, Lang::En}) {
         setLanguage(lang);
         CHECK(std::string(tr(Str::Banners)) == (lang == Lang::De ? "Banner" : "Banners"));

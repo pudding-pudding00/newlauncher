@@ -1,11 +1,14 @@
 #include "core/wii_title.hpp"
 
+#include <cstring>
+
 #include "core/utf8.hpp"
 
 namespace nl {
 
 namespace {
 
+constexpr std::size_t kTmdSysVersion = 0x184;
 constexpr std::size_t kTmdTitleId = 0x18C;
 constexpr std::size_t kTmdTitleVersion = 0x1DC;
 constexpr std::size_t kTmdNumContents = 0x1DE;
@@ -57,6 +60,7 @@ bool isChannelTitle(u64 titleId) { return static_cast<u32>(titleId >> 32) == kCh
 Result<TmdInfo> parseTmd(std::span<const u8> d) {
     if (d.size() < kTmdContents) return invalid("TMD zu kurz");
     TmdInfo t;
+    t.requiredIos = be64(d, kTmdSysVersion);
     t.titleId = be64(d, kTmdTitleId);
     t.titleVersion = be16(d, kTmdTitleVersion);
     t.bootIndex = be16(d, kTmdBootIndex);
@@ -65,7 +69,13 @@ Result<TmdInfo> parseTmd(std::span<const u8> d) {
     t.contents.reserve(n);
     for (std::size_t i = 0; i < n; ++i) {
         const std::size_t at = kTmdContents + i * kTmdContentSize;
-        t.contents.push_back({be32(d, at), be16(d, at + 4), be16(d, at + 6), be64(d, at + 8)});
+        TmdContent c;
+        c.id = be32(d, at);
+        c.index = be16(d, at + 4);
+        c.type = be16(d, at + 6);
+        c.size = be64(d, at + 8);
+        std::memcpy(c.sha1.data(), d.data() + at + 16, 20);
+        t.contents.push_back(c);
     }
     return Result<TmdInfo>::ok(std::move(t));
 }

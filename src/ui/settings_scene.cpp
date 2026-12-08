@@ -20,7 +20,7 @@ constexpr int kVisibleRows = 26;  // M27: mehr Zeilen → die Liste scrollt mit 
 const Str kLabels[SettingsScene::kCount] = {
     Str::Language, Str::Appearance, Str::DarkFrom,      Str::DarkTo, Str::ThemePack,  Str::Music,       Str::Volume,
     Str::Sounds,   Str::Banners, Str::LibraryDevice, Str::SortOrder, Str::CoverRegion, Str::CoverAuto, Str::CoverStorage, Str::Rescan, Str::FetchCovers, Str::ClearCovers, Str::VcMapTitle,
-    Str::Emulators, Str::WiiGames, Str::GcGames, Str::Cloud, Str::Parental, Str::WiiloadSetting, Str::TransferSetting, Str::Setup, Str::SysInfo, Str::About, Str::SelfUpdate, Str::RestartSelf,
+    Str::Emulators, Str::WiiGames, Str::GcGames, Str::Cloud, Str::Parental, Str::WiiloadSetting, Str::RemoteSetting, Str::TransferSetting, Str::WadManagerSetting, Str::Setup, Str::SysInfo, Str::About, Str::SelfUpdate, Str::RestartSelf,
 };
 
 bool contains(Rect r, float x, float y) { return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h; }
@@ -32,7 +32,7 @@ bool sameSettings(const Config& a, const Config& b) {
            a.music == b.music && a.musicVolume == b.musicVolume && a.sounds == b.sounds &&
            a.banners == b.banners &&
            a.coverRegion == b.coverRegion && a.coverAuto == b.coverAuto && a.sortOrder == b.sortOrder &&
-           a.wiiloadMode == b.wiiloadMode;
+           a.wiiloadMode == b.wiiloadMode && a.remoteEnabled == b.remoteEnabled;
 }
 
 AppCommand actionCommand(SettingRow r) {
@@ -47,6 +47,7 @@ AppCommand actionCommand(SettingRow r) {
         case SettingRow::Cloud: return AppCommand::OpenCloud;
         case SettingRow::Parental: return AppCommand::OpenParental;
         case SettingRow::Transfer: return AppCommand::OpenTransfer;
+        case SettingRow::WadManager: return AppCommand::OpenWadManager;
         case SettingRow::Setup: return AppCommand::OpenSetup;
         case SettingRow::SysInfo: return AppCommand::OpenSysInfo;
         case SettingRow::About: return AppCommand::OpenAbout;
@@ -96,6 +97,7 @@ std::string valueText(const Config& c, SettingRow r) {
             return tr(c.wiiloadMode == WiiloadMode::Confirm ? Str::WiiloadConfirm
                       : c.wiiloadMode == WiiloadMode::Auto  ? Str::WiiloadAuto
                                                             : Str::WiiloadOff);
+        case SettingRow::Remote: return tr(c.remoteEnabled ? Str::On : Str::Off);
         default: return {};
     }
 }

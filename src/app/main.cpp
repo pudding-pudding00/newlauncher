@@ -59,6 +59,10 @@
 #include "core/launch_layout.hpp"
 #include "core/ftp_proto.hpp"
 #include "core/ftp_vfs.hpp"
+#include "core/wad.hpp"
+#include "core/wad_emunand.hpp"
+#include "core/wad_safety.hpp"
+#include "core/nand_backup.hpp"
 #include "core/theme.hpp"
 #include "core/theme_file.hpp"
 #include "core/vc_map.hpp"
@@ -78,6 +82,9 @@
 #include "ui/wiiload_scene.hpp"
 #include "platform/ftp_server.hpp"
 #include "ui/transfer_scene.hpp"
+#include "platform/wad_sysnand.hpp"
+#include "platform/wad_worker.hpp"
+#include "ui/wad_scene.hpp"
 #include "platform/ios_patch.hpp"
 #include "platform/isfs_fs.hpp"
 #include "platform/routing_fs.hpp"
@@ -386,9 +393,20 @@ int main(int argc, char** argv) {
     nl::ui::TransferScene transferScene;
     std::string ftpSessionPin;
     std::vector<nl::FtpMount> ftpMounts;
-    if (nl::hasRemoteFlag(argc, argv) || config.debugRemote) {
-        nl::log::line("NL_REMOTE %s", remote.start() ? "start" : "fail");
-    }
+    const bool remoteFlagSet = nl::hasRemoteFlag(argc, argv);
+    remote.setDataRoot(data.dir);
+    auto syncRemoteServer = [&]() {
+        const bool want = remoteFlagSet || config.debugRemote || config.remoteEnabled;
+        if (want && !remote.running()) {
+            nl::log::line("NL_REMOTE %s", remote.start() ? "start" : "fail");
+        } else if (!want && remote.running()) {
+            remote.stop();
+            nl::log::line("NL_REMOTE stop");
+        }
+    };
+    syncRemoteServer();
+    nl::platform::WadWorker wadWorker(fs);  // M35: background EmuNAND / SysNAND WAD installer
+    nl::ui::WadScene wadScene;
     // Eigene boot.dol für RESTART: argv[0], wenn es ein Gerätepfad ist (HBC), sonst der Standardort (wiiload).
     const std::string_view argv0 = argc > 0 && argv != nullptr && argv[0] != nullptr ? argv[0] : "";
     const std::string selfDol = [&]() -> std::string {
@@ -1413,6 +1431,7 @@ int main(int argc, char** argv) {
         emu.join();
         cheatWorker.join();
         saveWorker.join();
+        wadWorker.join();
         cloud.join();
         const bool keepRemote = remote.running();
         remote.stop();  // vor dem Netz: der Fernsteuerungs-Thread nutzt dessen Sockets
@@ -2425,11 +2444,12 @@ int main(int argc, char** argv) {
         }
     };
     // PIN-Abfrage: Zweck merken, PIN prüfen (3 Fehler → 30 s Pause), danach den Zweck ausführen.
-    enum class PinPurpose : u8 { Launch, Parental, Setup, Wiiload, Transfer };
+    enum class PinPurpose : u8 { Launch, Parental, Setup, Wiiload, Transfer, WadManager };
     PinPurpose pinPurpose = PinPurpose::Launch;
-    // Set further down, once the wiiload and FTP handlers exist (the PIN flow runs them after a correct PIN).
+    // Set further down, once the wiiload, FTP, and WAD handlers exist (the PIN flow runs them after a correct PIN).
     std::function<void()> runPendingWiiload;
     std::function<void(bool fromScene)> openTransferNow;
+    std::function<void(bool fromScene)> openWadManagerNow;
     std::string pinGameKey, pendingLaunchKey;
     nl::PinUnlock pinUnlock;  // Freigabe für den Neuversuch nach dem Preflight-Hinweis (einmal, kurz, dasselbe Spiel)
     auto launchByKey = [&](const std::string& key) {
@@ -2487,6 +2507,9 @@ int main(int argc, char** argv) {
                 break;
             case PinPurpose::Transfer:
                 if (openTransferNow) openTransferNow(fromScene);
+                break;
+            case PinPurpose::WadManager:
+                if (openWadManagerNow) openWadManagerNow(fromScene);
                 break;
         }
     };
@@ -2576,6 +2599,7 @@ int main(int argc, char** argv) {
         emu.join();
         cheatWorker.join();
         saveWorker.join();
+        wadWorker.join();
         cloud.join();
         remote.stop();
         pairing.stop();
@@ -2640,6 +2664,7 @@ int main(int argc, char** argv) {
         emu.join();
         cheatWorker.join();
         saveWorker.join();
+        wadWorker.join();
         cloud.join();
         ftpServer.stop();
         if (bundle) {
@@ -2819,6 +2844,236 @@ int main(int argc, char** argv) {
         tv.mounts = ftpMounts;
         transferScene.setView(std::move(tv));
     };
+    struct PendingWadAction {
+        bool active = false;
+        nl::platform::WadJobKind kind = nl::platform::WadJobKind::Install;
+        nl::WadTarget target = nl::WadTarget::EmuNand;
+        std::string path;
+        u64 titleId = 0;
+        bool confirmCios = false;
+    };
+    PendingWadAction pendingWad;
+    auto defaultNandBackupDir = [&]() {
+        char ts[32];
+        const std::time_t now = std::time(nullptr);
+        const std::tm* lt = now > 0 ? std::localtime(&now) : nullptr;
+        if (lt != nullptr) {
+            std::snprintf(ts, sizeof ts, "%04d%02d%02d-%02d%02d%02d", lt->tm_year + 1900, lt->tm_mon + 1, lt->tm_mday,
+                          lt->tm_hour, lt->tm_min, lt->tm_sec);
+        } else {
+            std::snprintf(ts, sizeof ts, "backup");
+        }
+        return std::string("sd:/nand-backups/") + ts;
+    };
+    auto wadDeviceRoots = [&]() {
+        std::vector<std::string> roots;
+        for (const nl::platform::Device& d : nl::platform::deviceTable().devices()) {
+            if (!d.slot.name.empty()) roots.push_back(d.slot.name + ":");
+        }
+        return roots;
+    };
+    auto wadSafetyContext = [&](nl::WadTarget target) {
+        nl::WadSafetyContext sc;
+        sc.target = target;
+        sc.runningIos = nl::platform::runningIos();
+        sc.isVwii = nl::platform::latteDetected();
+        if (target == nl::WadTarget::SysNand) {
+            if (auto freeB = nl::platform::sysNandFreeBytes()) {
+                sc.freeNandBytes = *freeB;
+                sc.checkFreeSpace = true;
+            }
+        }
+        return sc;
+    };
+    auto refreshWadScene = [&](std::string keepStatus = {}) {
+        nl::ui::WadView wv;
+        wv.target = wadScene.target();
+        wv.mode = wadScene.mode();
+        wv.emuNandReady = emuNandInfo.status == nl::EmuNandStatus::Ok;
+        wv.busy = wadWorker.running();
+        wv.status = keepStatus.empty() ? wadScene.view().status : std::move(keepStatus);
+        const nl::BannerLang blang = nl::platform::bannerLangFor(nl::ui::language());
+
+        if (wv.target == nl::WadTarget::EmuNand) {
+            wv.targetInfo = wv.emuNandReady ? (emuNandInfo.path.device + ":" + emuNandInfo.path.folder)
+                                            : std::string(nl::ui::tr(nl::ui::Str::WadEmuNotConfigured));
+        } else {
+            if (auto freeB = nl::platform::sysNandFreeBytes()) {
+                wv.targetInfo = "SysNAND · " + nl::ui::formatBytes(*freeB) + " free";
+            } else {
+                wv.targetInfo = "SysNAND";
+            }
+        }
+
+        if (wv.mode == nl::ui::WadMode::Install) {
+            const auto files = nl::scanWadFiles(fs, wadDeviceRoots());
+            for (const nl::WadFileEntry& f : files) {
+                wv.items.push_back(
+                    nl::ui::WadListItem{f.name, nl::ui::formatBytes(f.size), f.path, 0, nl::WadTitleCategory::Unknown});
+            }
+        } else if (wv.target == nl::WadTarget::EmuNand) {
+            if (wv.emuNandReady) {
+                const auto titles = nl::listEmuNandManageableTitles(fs, emuNandInfo.path, blang);
+                for (const nl::EmuTitle& t : titles) {
+                    const std::string label = t.name.empty() ? nl::formatTitleIdSplit(t.titleId) : t.name;
+                    wv.items.push_back(nl::ui::WadListItem{label, nl::formatTitleIdSplit(t.titleId), {}, t.titleId,
+                                                           nl::classifyTitleId(t.titleId)});
+                }
+            }
+        } else {
+            const auto titles = nl::platform::listSysNandManageableTitles(blang);
+            for (const nl::platform::ManageableTitle& t : titles) {
+                std::string detail = nl::formatTitleIdSplit(t.titleId);
+                if (t.category == nl::WadTitleCategory::CustomIos) detail += " · cIOS";
+                wv.items.push_back(nl::ui::WadListItem{t.name, std::move(detail), {}, t.titleId, t.category});
+            }
+        }
+        wadScene.setView(std::move(wv));
+    };
+    openWadManagerNow = [&](bool fromScene) {
+        nl::ui::WadView init;
+        init.target = (emuNandInfo.status == nl::EmuNandStatus::Ok) ? nl::WadTarget::EmuNand : nl::WadTarget::SysNand;
+        init.mode = nl::ui::WadMode::Install;
+        wadScene.open(std::move(init));
+        refreshWadScene();
+        if (fromScene) pinScene.accept(&wadScene);
+        else scenes.push(&wadScene);
+    };
+    auto openWadManager = [&]() {
+        if (parental.enabled) askPin(PinPurpose::WadManager, {});
+        else openWadManagerNow(false);
+    };
+    auto promptWadInstall = [&](const nl::ui::WadListItem& it) {
+        const nl::WadTarget target = wadScene.target();
+        if (target == nl::WadTarget::EmuNand && emuNandInfo.status != nl::EmuNandStatus::Ok) {
+            dialog.open(nl::ui::tr(nl::ui::Str::WadTitle), nl::ui::tr(nl::ui::Str::WadEmuNotConfigured));
+            scenes.push(&dialog);
+            return;
+        }
+        auto insp = nl::inspectWad(fs, it.path);
+        if (!insp.isOk()) {
+            dialog.open(nl::ui::tr(nl::ui::Str::WadBlockedTitle), insp.error().context.c_str());
+            scenes.push(&dialog);
+            return;
+        }
+        const auto sc = wadSafetyContext(target);
+        const auto dec = nl::evaluateWadInstall(insp.value(), sc);
+        if (dec.verdict == nl::WadSafetyVerdict::Block) {
+            std::string why = nl::formatTitleIdSplit(insp.value().tmd.titleId) + " (" +
+                              nl::wadCategoryName(dec.category) + "): " + nl::wadBlockReasonName(dec.reason);
+            dialog.open(nl::ui::tr(nl::ui::Str::WadBlockedTitle), why.c_str());
+            scenes.push(&dialog);
+            return;
+        }
+        std::string msg = it.label + "\nID: " + nl::formatTitleIdSplit(insp.value().tmd.titleId) + " · v" +
+                          std::to_string(insp.value().tmd.titleVersion) + " · " +
+                          nl::ui::formatBytes(insp.value().totalContentBytes) + " -> " + nl::wadTargetName(target);
+        if (target == nl::WadTarget::SysNand) {
+            msg += "\n";
+            msg += nl::ui::tr(nl::ui::Str::WadWarnSysNand);
+        }
+        if (dec.verdict == nl::WadSafetyVerdict::WarnCios) {
+            char cbuf[128];
+            std::snprintf(cbuf, sizeof cbuf, nl::ui::tr(nl::ui::Str::WadWarnCios), static_cast<unsigned>(dec.iosSlot));
+            msg += "\n";
+            msg += cbuf;
+        }
+        pendingWad = PendingWadAction{true, nl::platform::WadJobKind::Install, target, it.path,
+                                      insp.value().tmd.titleId, dec.verdict == nl::WadSafetyVerdict::WarnCios};
+        const char* const btns[2] = {nl::ui::tr(nl::ui::Str::WadBtnInstall), nl::ui::tr(nl::ui::Str::SavesCancel)};
+        choiceDialog.open(nl::ui::tr(nl::ui::Str::WadConfirmInstallTitle), msg.c_str(), btns,
+                          nl::ui::AppCommand::WadConfirmAction, 1);
+        scenes.push(&choiceDialog);
+    };
+    auto promptWadUninstall = [&](const nl::ui::WadListItem& it) {
+        const nl::WadTarget target = wadScene.target();
+        const auto sc = wadSafetyContext(target);
+        const auto dec = nl::evaluateWadUninstall(it.titleId, sc);
+        if (dec.verdict == nl::WadSafetyVerdict::Block) {
+            std::string why = nl::formatTitleIdSplit(it.titleId) + ": " + nl::wadBlockReasonName(dec.reason);
+            dialog.open(nl::ui::tr(nl::ui::Str::WadBlockedTitle), why.c_str());
+            scenes.push(&dialog);
+            return;
+        }
+        std::string msg = it.label + "\nID: " + nl::formatTitleIdSplit(it.titleId) + " (" + nl::wadTargetName(target) + ")";
+        if (target == nl::WadTarget::SysNand) {
+            msg += "\n";
+            msg += nl::ui::tr(nl::ui::Str::WadWarnSysNand);
+        }
+        if (dec.verdict == nl::WadSafetyVerdict::WarnCios) {
+            char cbuf[128];
+            std::snprintf(cbuf, sizeof cbuf, nl::ui::tr(nl::ui::Str::WadWarnCios), static_cast<unsigned>(dec.iosSlot));
+            msg += "\n";
+            msg += cbuf;
+        }
+        pendingWad = PendingWadAction{true, nl::platform::WadJobKind::Uninstall, target, {}, it.titleId,
+                                      dec.verdict == nl::WadSafetyVerdict::WarnCios};
+        const char* const btns[2] = {nl::ui::tr(nl::ui::Str::WadBtnUninstall), nl::ui::tr(nl::ui::Str::SavesCancel)};
+        choiceDialog.open(nl::ui::tr(nl::ui::Str::WadConfirmUninstallTitle), msg.c_str(), btns,
+                          nl::ui::AppCommand::WadConfirmAction, 1);
+        scenes.push(&choiceDialog);
+    };
+    auto promptNandBackup = [&]() {
+        const std::string dest = defaultNandBackupDir();
+        char msg[256];
+        std::snprintf(msg, sizeof msg, nl::ui::tr(nl::ui::Str::WadBackupConfirmText), dest.c_str());
+        pendingWad = PendingWadAction{true, nl::platform::WadJobKind::NandBackup, nl::WadTarget::SysNand, dest, 0, false};
+        const char* const btns[2] = {nl::ui::tr(nl::ui::Str::WadBtnBackup), nl::ui::tr(nl::ui::Str::SavesCancel)};
+        choiceDialog.open(nl::ui::tr(nl::ui::Str::WadBackupConfirmTitle), msg, btns,
+                          nl::ui::AppCommand::WadConfirmAction, 0);
+        scenes.push(&choiceDialog);
+    };
+    auto pumpWad = [&]() {
+        if (wadWorker.running()) {
+            const auto st = wadWorker.status();
+            const float pct = st.totalBytes > 0 ? static_cast<float>(st.doneBytes) / static_cast<float>(st.totalBytes) : 0.0f;
+            std::string msg = st.stage;
+            if (st.totalBytes > 0) {
+                msg += " · " + nl::ui::formatBytes(st.doneBytes) + " / " + nl::ui::formatBytes(st.totalBytes);
+            }
+            wadScene.setProgress(true, pct, std::move(msg));
+            return;
+        }
+        auto done = wadWorker.poll();
+        if (!done) return;
+        const std::string tidStr = nl::formatTitleIdHex(done->titleId);
+        if (done->kind == nl::platform::WadJobKind::NandBackup) {
+            nl::log::line("NL_NAND_BACKUP %s files=%u skipped=%u bytes=%llu %s", done->ok ? "ok" : "fail",
+                          static_cast<unsigned>(done->filesCopied), static_cast<unsigned>(done->filesSkipped),
+                          static_cast<unsigned long long>(done->bytesCopied),
+                          done->ok ? done->displayName.c_str() : done->detail.c_str());
+        } else if (done->kind == nl::platform::WadJobKind::Uninstall) {
+            nl::log::line("NL_WAD_UNINSTALL %s target=%s tid=%s %s", done->ok ? "ok" : "fail",
+                          nl::wadTargetName(done->target), tidStr.c_str(), done->detail.c_str());
+        } else {
+            nl::log::line("NL_WAD_INSTALL %s target=%s tid=%s %s", done->ok ? "ok" : "fail",
+                          nl::wadTargetName(done->target), tidStr.c_str(), done->detail.c_str());
+        }
+        char buf[192];
+        if (done->ok) {
+            if (done->kind == nl::platform::WadJobKind::NandBackup) {
+                std::snprintf(buf, sizeof buf, nl::ui::tr(nl::ui::Str::WadBackupOk),
+                              static_cast<unsigned>(done->filesCopied), done->displayName.c_str());
+            } else {
+                const std::string name =
+                    done->displayName.empty() ? nl::formatTitleIdSplit(done->titleId) : done->displayName;
+                std::snprintf(buf, sizeof buf,
+                              nl::ui::tr(done->kind == nl::platform::WadJobKind::Uninstall ? nl::ui::Str::WadUninstallOk
+                                                                                           : nl::ui::Str::WadInstallOk),
+                              name.c_str());
+                // Refresh channels / EmuNAND library after a successful install or uninstall.
+                channelsLoaded = false;
+                scanEmuNandChannels();
+                mainScene.setLibrary(libraryView(), mainScene.focusedKey());
+            }
+            audio.play(nl::UiSound::Confirm);
+        } else {
+            std::snprintf(buf, sizeof buf, nl::ui::tr(nl::ui::Str::WadActionFailed), done->detail.c_str());
+            audio.play(nl::UiSound::Error);
+        }
+        wadScene.setProgress(false, done->ok ? 1.0f : 0.0f, buf);
+        if (scenes.contains(&wadScene)) refreshWadScene(buf);
+    };
     auto handleRemote = [&]() {
         if (!remote.running() || remoteKeyFrames > 0 || remoteKeyRelease > 0) return;
         nl::RemoteRequest rq;
@@ -2908,6 +3163,157 @@ int main(int argc, char** argv) {
                 replyAndWait(true, "");
                 running = false;
                 break;
+            case nl::RemoteCmd::WadFiles: {
+                const auto files = nl::scanWadFiles(fs, wadDeviceRoots());
+                std::string s;
+                for (const nl::WadFileEntry& f : files) {
+                    s += f.path + "\t" + std::to_string(f.size) + "\n";
+                }
+                remote.reply(true, std::to_string(files.size()), textBytes(s));
+                break;
+            }
+            case nl::RemoteCmd::WadInspect: {
+                auto insp = nl::inspectWad(fs, rq.text);
+                if (!insp.isOk()) {
+                    remote.reply(false, insp.error().context);
+                    break;
+                }
+                const auto& w = insp.value();
+                const auto emuDec = nl::evaluateWadInstall(w, wadSafetyContext(nl::WadTarget::EmuNand));
+                const auto sysDec = nl::evaluateWadInstall(w, wadSafetyContext(nl::WadTarget::SysNand));
+                std::string s = "title_id\t" + nl::formatTitleIdHex(w.tmd.titleId) + "\nversion\t" +
+                                std::to_string(w.tmd.titleVersion) + "\ncategory\t" +
+                                nl::wadCategoryName(sysDec.category) + "\ncontents\t" +
+                                std::to_string(w.contents.size()) + "\nbytes\t" +
+                                std::to_string(w.totalContentBytes) + "\nemunand\t" +
+                                nl::wadVerdictName(emuDec.verdict) + "\nemunand_reason\t" +
+                                nl::wadBlockReasonName(emuDec.reason) + "\nsysnand\t" +
+                                nl::wadVerdictName(sysDec.verdict) + "\nsysnand_reason\t" +
+                                nl::wadBlockReasonName(sysDec.reason) + "\n";
+                remote.reply(true, nl::formatTitleIdHex(w.tmd.titleId), textBytes(s));
+                break;
+            }
+            case nl::RemoteCmd::WadTitles: {
+                const nl::BannerLang blang = nl::platform::bannerLangFor(nl::ui::language());
+                std::string s;
+                std::size_t count = 0;
+                if (rq.wadTarget == nl::WadTarget::EmuNand) {
+                    if (emuNandInfo.status != nl::EmuNandStatus::Ok) {
+                        remote.reply(false, "EmuNAND not configured");
+                        break;
+                    }
+                    const auto titles = nl::listEmuNandManageableTitles(fs, emuNandInfo.path, blang);
+                    count = titles.size();
+                    for (const nl::EmuTitle& t : titles) {
+                        s += nl::formatTitleIdHex(t.titleId) + "\t" +
+                             nl::wadCategoryName(nl::classifyTitleId(t.titleId)) + "\t" +
+                             (t.name.empty() ? nl::formatTitleIdSplit(t.titleId) : t.name) + "\n";
+                    }
+                } else {
+                    const auto titles = nl::platform::listSysNandManageableTitles(blang);
+                    count = titles.size();
+                    for (const nl::platform::ManageableTitle& t : titles) {
+                        s += nl::formatTitleIdHex(t.titleId) + "\t" + nl::wadCategoryName(t.category) + "\t" +
+                             t.name + "\n";
+                    }
+                }
+                remote.reply(true, std::to_string(count), textBytes(s));
+                break;
+            }
+            case nl::RemoteCmd::WadPut:
+                // Handled directly on the RemoteServer thread via streaming I/O.
+                remote.reply(false, "internal");
+                break;
+            case nl::RemoteCmd::WadInstall: {
+                if (wadWorker.running()) {
+                    remote.reply(false, "WAD job already running");
+                    break;
+                }
+                if (rq.wadTarget == nl::WadTarget::EmuNand && emuNandInfo.status != nl::EmuNandStatus::Ok) {
+                    remote.reply(false, "EmuNAND not configured");
+                    break;
+                }
+                auto insp = nl::inspectWad(fs, rq.text);
+                if (!insp.isOk()) {
+                    remote.reply(false, insp.error().context);
+                    break;
+                }
+                const auto sc = wadSafetyContext(rq.wadTarget);
+                const auto dec = nl::evaluateWadInstall(insp.value(), sc);
+                if (dec.verdict == nl::WadSafetyVerdict::Block) {
+                    remote.reply(false, std::string("blocked: ") + nl::wadBlockReasonName(dec.reason));
+                    break;
+                }
+                if (dec.verdict == nl::WadSafetyVerdict::WarnCios && !rq.forceCios) {
+                    remote.reply(false, "cIOS slot requires FORCE_CIOS");
+                    break;
+                }
+                const nl::BannerLang blang = nl::platform::bannerLangFor(nl::ui::language());
+                const bool started = wadWorker.startInstall(rq.wadTarget, emuNandInfo.path, rq.text, sc, rq.forceCios, blang);
+                nl::log::line("NL_REMOTE wad_install %s %s %s", nl::wadTargetName(rq.wadTarget), rq.text.c_str(),
+                              started ? "started" : "fail");
+                remote.reply(started, started ? "started" : "worker busy");
+                break;
+            }
+            case nl::RemoteCmd::WadUninstall: {
+                if (wadWorker.running()) {
+                    remote.reply(false, "WAD job already running");
+                    break;
+                }
+                if (rq.wadTarget == nl::WadTarget::EmuNand && emuNandInfo.status != nl::EmuNandStatus::Ok) {
+                    remote.reply(false, "EmuNAND not configured");
+                    break;
+                }
+                const auto tid = nl::parseTitleIdHex(rq.text);
+                if (!tid) {
+                    remote.reply(false, "invalid title ID");
+                    break;
+                }
+                const auto sc = wadSafetyContext(rq.wadTarget);
+                const auto dec = nl::evaluateWadUninstall(*tid, sc);
+                if (dec.verdict == nl::WadSafetyVerdict::Block) {
+                    remote.reply(false, std::string("blocked: ") + nl::wadBlockReasonName(dec.reason));
+                    break;
+                }
+                if (dec.verdict == nl::WadSafetyVerdict::WarnCios && !rq.forceCios) {
+                    remote.reply(false, "cIOS slot requires FORCE_CIOS");
+                    break;
+                }
+                const bool started = wadWorker.startUninstall(rq.wadTarget, emuNandInfo.path, *tid, sc, rq.forceCios, false);
+                nl::log::line("NL_REMOTE wad_uninstall %s %s %s", nl::wadTargetName(rq.wadTarget), rq.text.c_str(),
+                              started ? "started" : "fail");
+                remote.reply(started, started ? "started" : "worker busy");
+                break;
+            }
+            case nl::RemoteCmd::WadStatus: {
+                const auto st = wadWorker.status();
+                const char* stName = st.state == nl::platform::WadJobState::Running ? "running"
+                                     : st.state == nl::platform::WadJobState::Ok    ? "ok"
+                                     : st.state == nl::platform::WadJobState::Error ? "error"
+                                                                                    : "idle";
+                std::string s = std::string("state\t") + stName + "\ntarget\t" + nl::wadTargetName(st.target) +
+                                "\ndone\t" + std::to_string(st.doneBytes) + "\ntotal\t" +
+                                std::to_string(st.totalBytes) + "\nstage\t" + st.stage + "\nmessage\t" + st.message +
+                                "\n";
+                remote.reply(true, stName, textBytes(s));
+                break;
+            }
+            case nl::RemoteCmd::NandBackup: {
+                if (wadWorker.running()) {
+                    remote.reply(false, "WAD/NAND job already running");
+                    break;
+                }
+                const std::string dest = rq.text.empty() ? defaultNandBackupDir() : rq.text;
+                if (!nl::isNandBackupDestAllowed(dest)) {
+                    remote.reply(false, "invalid backup destination");
+                    break;
+                }
+                ensureNand();
+                const bool started = wadWorker.startNandBackup(saveFs, dest);
+                nl::log::line("NL_REMOTE nand_backup %s %s", dest.c_str(), started ? "started" : "fail");
+                remote.reply(started, started ? dest : std::string("worker busy"));
+                break;
+            }
         }
     };
 
@@ -2949,6 +3355,7 @@ int main(int argc, char** argv) {
             handleRemote();
             handleWiiload();
             handleFtpUi();
+            pumpWad();
         }
         // A "Limited" Wi-Fi check must not rebuild the network under a running FTP, wiiload or remote session.
         netService.setHoldConnections(ftpServer.running() || wiiloadServer.receiving() || remote.running());
@@ -3130,6 +3537,7 @@ int main(int argc, char** argv) {
                 break;
             case nl::ui::AppCommand::SettingsChanged: {
                 syncWiiloadServer();
+                syncRemoteServer();
                 const nl::ui::Lang lang = nl::ui::resolveLanguage(config.language, systemGerman);
                 if (lang != nl::ui::language()) {
                     nl::ui::setLanguage(lang);
@@ -3499,6 +3907,49 @@ int main(int argc, char** argv) {
                 ftpServer.stop();
                 pumpRemoteLog();
                 break;
+            case nl::ui::AppCommand::OpenWadManager:
+                nl::log::line("NL_CMD %s", nl::ui::appCommandName(cmd));
+                openWadManager();
+                break;
+            case nl::ui::AppCommand::WadRefresh:
+                nl::log::line("NL_CMD %s", nl::ui::appCommandName(cmd));
+                refreshWadScene();
+                break;
+            case nl::ui::AppCommand::WadActionInstall:
+                nl::log::line("NL_CMD %s", nl::ui::appCommandName(cmd));
+                if (const auto* it = wadScene.selectedItem()) promptWadInstall(*it);
+                break;
+            case nl::ui::AppCommand::WadActionUninstall:
+                nl::log::line("NL_CMD %s", nl::ui::appCommandName(cmd));
+                if (const auto* it = wadScene.selectedItem()) promptWadUninstall(*it);
+                break;
+            case nl::ui::AppCommand::WadActionBackup:
+                nl::log::line("NL_CMD %s", nl::ui::appCommandName(cmd));
+                promptNandBackup();
+                break;
+            case nl::ui::AppCommand::WadConfirmAction: {
+                nl::log::line("NL_CMD %s %d", nl::ui::appCommandName(cmd), choiceDialog.picked());
+                const PendingWadAction act = pendingWad;
+                pendingWad = {};
+                if (act.active && choiceDialog.picked() == 0 && !wadWorker.running()) {
+                    bool ok = false;
+                    if (act.kind == nl::platform::WadJobKind::NandBackup) {
+                        ensureNand();
+                        ok = wadWorker.startNandBackup(saveFs, act.path);
+                    } else if (act.kind == nl::platform::WadJobKind::Uninstall) {
+                        const auto sc = wadSafetyContext(act.target);
+                        ok = wadWorker.startUninstall(act.target, emuNandInfo.path, act.titleId, sc, act.confirmCios,
+                                                      false);
+                    } else {
+                        const auto sc = wadSafetyContext(act.target);
+                        const nl::BannerLang blang = nl::platform::bannerLangFor(nl::ui::language());
+                        ok = wadWorker.startInstall(act.target, emuNandInfo.path, act.path, sc, act.confirmCios, blang);
+                    }
+                    if (ok) wadScene.setProgress(true, 0.0f, nl::ui::tr(nl::ui::Str::WadBusy));
+                    else audio.play(nl::UiSound::Error);
+                }
+                break;
+            }
             case nl::ui::AppCommand::CloudConflict:
                 nl::log::line("NL_CMD %s %d", nl::ui::appCommandName(cmd), choiceDialog.picked());
                 answerCloudConflict(choiceDialog.picked());
@@ -3707,6 +4158,13 @@ int main(int argc, char** argv) {
                 sysInfoScene.setInfo(buildSysInfo());
                 saveSysInfo();
             }
+            if (!config.debugWadInstall.empty() && emuNandInfo.status == nl::EmuNandStatus::Ok) {
+                const auto sc = wadSafetyContext(nl::WadTarget::EmuNand);
+                if (!wadWorker.startInstall(nl::WadTarget::EmuNand, emuNandInfo.path, config.debugWadInstall, sc, false,
+                                            nl::platform::bannerLangFor(nl::ui::language()))) {
+                    nl::log::line("NL_WAD_INSTALL fail start");
+                }
+            }
             if (firstRun) {  // Spec v2 6.4: ohne config.ini startet der Einrichtungs-Assistent
                 openSetup();
                 if (config.debugWizard == "accept") {  // nur für Tests: jeden Vorschlag annehmen, ohne Netztest
@@ -3766,6 +4224,7 @@ int main(int argc, char** argv) {
     emu.join();
     cheatWorker.join();
     saveWorker.join();
+    wadWorker.join();
     cloud.join();
     remote.stop();  // vor dem Netz: der Fernsteuerungs-Thread nutzt dessen Sockets
     pairing.stop();

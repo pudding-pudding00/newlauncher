@@ -63,6 +63,7 @@ struct Config {
     std::string emuNandPath;                 // [emunand] path (M19): z. B. "usb:/nands/emu1", leer = aus
     CloudProviderId cloudProvider = CloudProviderId::None;  // [cloud] provider (M27)
     WiiloadMode wiiloadMode = WiiloadMode::Off;             // [network] wiiload = off|confirm|auto (M31)
+    bool remoteEnabled = false;                             // [network] remote = off|on (M35)
     u16 ftpPort = 21;                                       // [network] ftp_port = 1..65535 (M32)
     std::string ftpUser = "wii";                            // [network] ftp_user (M32)
     std::string ftpPassHash;                                // [network] ftp_pass_hash (M32, never plaintext)
@@ -111,6 +112,7 @@ struct Config {
     u16 debugWiiloadPort = 0;       // [debug] wiiload_port = 1..65535 (Smoke, M31)
     u16 debugFtpPort = 0;           // [debug] ftp_port = 1..65535 (Smoke, M32)
     std::string debugFtpPass;       // [debug] ftp_pass (Smoke, M32, never logged)
+    std::string debugWadInstall;    // [debug] wad_install = <path>: install WAD to EmuNAND after NL_READY (Smoke, M35)
 };
 
 // tls: Build mit HTTPS (NL_TLS). Bestimmt die Standardquellen; die offiziellen Quellen in http- oder https-Form

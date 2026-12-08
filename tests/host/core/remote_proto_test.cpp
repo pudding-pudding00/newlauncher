@@ -96,3 +96,70 @@ TEST_CASE("hasRemoteFlag: --remote an jeder Stelle, auch argv[0] (wiiload schick
     CHECK_FALSE(hasRemoteFlag(2, other));
     CHECK_FALSE(hasRemoteFlag(0, nullptr));
 }
+
+TEST_CASE("parseRemoteLine: WAD management commands") {
+    CHECK(parseRemoteLine("WAD_FILES").value().cmd == RemoteCmd::WadFiles);
+    CHECK(parseRemoteLine("WAD_STATUS").value().cmd == RemoteCmd::WadStatus);
+
+    const auto insp = parseRemoteLine("WAD_INSPECT sd:/wad/My Game.wad");
+    REQUIRE(insp.isOk());
+    CHECK(insp.value().cmd == RemoteCmd::WadInspect);
+    CHECK(insp.value().text == "sd:/wad/My Game.wad");
+
+    const auto titles = parseRemoteLine("WAD_TITLES sysnand");
+    REQUIRE(titles.isOk());
+    CHECK(titles.value().cmd == RemoteCmd::WadTitles);
+    CHECK(titles.value().wadTarget == WadTarget::SysNand);
+    CHECK_FALSE(parseRemoteLine("WAD_TITLES bogus").isOk());
+
+    const auto wput = parseRemoteLine("WAD_PUT 20000000 1234abcd sd:/wad/big.wad");
+    REQUIRE(wput.isOk());
+    CHECK(wput.value().cmd == RemoteCmd::WadPut);
+    CHECK(wput.value().size == 20000000u);
+    CHECK(wput.value().crc == 0x1234abcdu);
+    CHECK(wput.value().text == "sd:/wad/big.wad");
+    CHECK_FALSE(parseRemoteLine("WAD_PUT 70000000 0 sd:/wad/too_big.wad").isOk());
+
+    const auto inst = parseRemoteLine("WAD_INSTALL emunand sd:/wad/Super Mario.wad");
+    REQUIRE(inst.isOk());
+    CHECK(inst.value().cmd == RemoteCmd::WadInstall);
+    CHECK(inst.value().wadTarget == WadTarget::EmuNand);
+    CHECK_FALSE(inst.value().forceCios);
+    CHECK(inst.value().text == "sd:/wad/Super Mario.wad");
+
+    const auto instCios = parseRemoteLine("WAD_INSTALL sysnand FORCE_CIOS sd:/wad/d2x249.wad");
+    REQUIRE(instCios.isOk());
+    CHECK(instCios.value().wadTarget == WadTarget::SysNand);
+    CHECK(instCios.value().forceCios);
+    CHECK(instCios.value().text == "sd:/wad/d2x249.wad");
+
+    const auto uninst = parseRemoteLine("WAD_UNINSTALL sysnand 00010001554e4c41 --force-cios");
+    REQUIRE(uninst.isOk());
+    CHECK(uninst.value().cmd == RemoteCmd::WadUninstall);
+    CHECK(uninst.value().wadTarget == WadTarget::SysNand);
+    CHECK(uninst.value().text == "00010001554e4c41");
+    CHECK(uninst.value().forceCios);
+    CHECK_FALSE(parseRemoteLine("WAD_UNINSTALL sysnand short").isOk());
+
+    const auto nbDefault = parseRemoteLine("NAND_BACKUP");
+    REQUIRE(nbDefault.isOk());
+    CHECK(nbDefault.value().cmd == RemoteCmd::NandBackup);
+    CHECK(nbDefault.value().text.empty());
+
+    const auto nbCustom = parseRemoteLine("NAND_BACKUP sd:/nand-backups/my_backup");
+    REQUIRE(nbCustom.isOk());
+    CHECK(nbCustom.value().cmd == RemoteCmd::NandBackup);
+    CHECK(nbCustom.value().text == "sd:/nand-backups/my_backup");
+}
+
+TEST_CASE("remoteWadPutAllowed: restricts streaming WAD uploads to external /wad/*.wad paths") {
+    CHECK(remoteWadPutAllowed("sd:/wad/test.wad", "sd:/newlauncher"));
+    CHECK(remoteWadPutAllowed("usb:/wad/sub/Game.WAD", "sd:/newlauncher"));
+    CHECK(remoteWadPutAllowed("usb2:/wad/x.wad", ""));
+    CHECK(remoteWadPutAllowed("sd:/newlauncher/wad/x.wad", "sd:/newlauncher"));
+    CHECK_FALSE(remoteWadPutAllowed("nand:/wad/x.wad", "sd:/newlauncher"));
+    CHECK_FALSE(remoteWadPutAllowed("sd:/wad/notawad.dol", "sd:/newlauncher"));
+    CHECK_FALSE(remoteWadPutAllowed("sd:/wad/../apps/evil.wad", "sd:/newlauncher"));
+    CHECK_FALSE(remoteWadPutAllowed("sd:/apps/newlauncher/boot.wad", "sd:/newlauncher"));
+    CHECK_FALSE(remoteWadPutAllowed("sd:/wad/a\\b.wad", "sd:/newlauncher"));
+}

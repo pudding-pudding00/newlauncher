@@ -37,6 +37,12 @@ const char* appCommandName(AppCommand c) {
         case AppCommand::WiiloadDecline: return "wiiload_decline";
         case AppCommand::OpenTransfer: return "open_transfer";
         case AppCommand::CloseTransfer: return "close_transfer";
+        case AppCommand::OpenWadManager: return "open_wad_manager";
+        case AppCommand::WadRefresh: return "wad_refresh";
+        case AppCommand::WadActionInstall: return "wad_action_install";
+        case AppCommand::WadActionUninstall: return "wad_action_uninstall";
+        case AppCommand::WadActionBackup: return "wad_action_backup";
+        case AppCommand::WadConfirmAction: return "wad_confirm_action";
         case AppCommand::SettingsChanged: return "settings_changed";
         case AppCommand::SaveSettings: return "save_settings";
         case AppCommand::Rescan: return "rescan";

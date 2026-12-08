@@ -6,6 +6,14 @@
     python tools/wii_remote.py --host <IP> key a [frames]           # Tasten: up,down,left,right,a,b,minus,plus,one,two,home,gc_*
     python tools/wii_remote.py --host <IP> launch <spielschlüssel>
     python tools/wii_remote.py --host <IP> put <lokal> <wii-pfad>   # nur <gerät>:/apps/newlauncher/… und den Datenordner
+    python tools/wii_remote.py --host <IP> wad-files                # .wad-Dateien auf SD/USB auflisten
+    python tools/wii_remote.py --host <IP> wad-inspect <wii-pfad>   # WAD-Metadaten + Sicherheitsprüfung
+    python tools/wii_remote.py --host <IP> wad-titles <emunand|sysnand>
+    python tools/wii_remote.py --host <IP> wad-upload <lokal.wad> [zielpfad]
+    python tools/wii_remote.py --host <IP> wad-install <emunand|sysnand> <lokal-oder-wii-pfad> [--force-cios]
+    python tools/wii_remote.py --host <IP> wad-uninstall <emunand|sysnand> <title-id-hex> [--force-cios]
+    python tools/wii_remote.py --host <IP> wad-status
+    python tools/wii_remote.py --host <IP> nand-backup [zielordner] # ISFS-NAND-Backup (EmuNAND-kompatibel)
     python tools/wii_remote.py --host <IP> update [--dol PATH]      # boot.dol auf die SD schreiben, dann neu starten
     python tools/wii_remote.py --host <IP> restart | exit
     python tools/wii_remote.py --host <IP> hbc-install [--dol PATH] # App-ZIP per wiiload an den HBC (der entpackt nach sd:/apps/)
@@ -22,6 +30,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import time
 import zipfile
 import zlib
 from pathlib import Path
@@ -104,6 +113,41 @@ class RemoteClient:
     def put(self, data: bytes, path: str) -> str:
         return self.call(f"PUT {len(data)} {zlib.crc32(data):08x} {path}", data)[0]
 
+    def wad_put_file(self, local: Path, remote_path: str) -> str:
+        size = local.stat().st_size
+        crc = 0
+        with local.open("rb") as f:
+            while chunk := f.read(65536):
+                crc = zlib.crc32(chunk, crc)
+        header = f"WAD_PUT {size} {crc & 0xFFFFFFFF:08x} {remote_path}\n".encode("utf-8")
+        self.sock.sendall(header)
+        with local.open("rb") as f:
+            while chunk := f.read(32768):
+                self.sock.sendall(chunk)
+        head = self.file.readline()
+        if not head:
+            raise RemoteError("Verbindung geschlossen")
+        ok, length, info = parse_header(head)
+        data = self.file.read(length)
+        if len(data) != length:
+            raise RemoteError("Antwort unvollständig")
+        if not ok:
+            raise RemoteError(f"WAD_PUT: {info}")
+        return info
+
+    def wait_wad_job(self, poll_sec: float = 0.5) -> tuple[str, str]:
+        while True:
+            _, data = self.call("WAD_STATUS")
+            fields: dict[str, str] = {}
+            for line in data.decode("utf-8", "replace").splitlines():
+                if "\t" in line:
+                    k, v = line.split("\t", 1)
+                    fields[k] = v
+            state = fields.get("state", "idle")
+            if state != "running":
+                return state, fields.get("message", "")
+            time.sleep(poll_sec)
+
 
 def build_hbc_zip(dol: Path, out: Path) -> None:
     """ZIP für den HBC-Empfang: nur apps/newlauncher/ (Nutzerdaten unter newlauncher/ bleiben unberührt)."""
@@ -146,6 +190,26 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("put")
     p.add_argument("local", type=Path)
     p.add_argument("remote")
+    sub.add_parser("wad-files")
+    sub.add_parser("wad-status")
+    p = sub.add_parser("wad-inspect")
+    p.add_argument("path")
+    p = sub.add_parser("wad-titles")
+    p.add_argument("target", choices=("emunand", "sysnand"))
+    p = sub.add_parser("wad-upload")
+    p.add_argument("local", type=Path)
+    p.add_argument("remote", nargs="?")
+    p = sub.add_parser("wad-install")
+    p.add_argument("target", choices=("emunand", "sysnand"))
+    p.add_argument("wad")
+    p.add_argument("--remote-path", help="Destination path on Wii when uploading a local WAD")
+    p.add_argument("--force-cios", action="store_true", help="Confirm cIOS slot (200-255) installation on SysNAND")
+    p = sub.add_parser("wad-uninstall")
+    p.add_argument("target", choices=("emunand", "sysnand"))
+    p.add_argument("title_id")
+    p.add_argument("--force-cios", action="store_true", help="Confirm cIOS slot (200-255) uninstallation on SysNAND")
+    p = sub.add_parser("nand-backup")
+    p.add_argument("dest", nargs="?", help="Destination folder on SD/USB (default: sd:/nand-backups/<timestamp>)")
     for name in ("update", "start", "hbc-install"):
         p = sub.add_parser(name)
         p.add_argument("--dol", type=Path, default=RELEASE_DOL)
@@ -180,6 +244,53 @@ def main(argv: list[str] | None = None) -> int:
                 print(c.call(f"LAUNCH {args.key}")[0])
             elif args.cmd == "put":
                 print(c.put(args.local.read_bytes(), args.remote))
+            elif args.cmd in ("wad-files", "wad-status"):
+                verb = "WAD_FILES" if args.cmd == "wad-files" else "WAD_STATUS"
+                info, data = c.call(verb)
+                if info:
+                    print(info)
+                sys.stdout.write(data.decode("utf-8", "replace"))
+            elif args.cmd == "wad-inspect":
+                info, data = c.call(f"WAD_INSPECT {args.path}")
+                if info:
+                    print(info)
+                sys.stdout.write(data.decode("utf-8", "replace"))
+            elif args.cmd == "wad-titles":
+                info, data = c.call(f"WAD_TITLES {args.target}")
+                if info:
+                    print(info)
+                sys.stdout.write(data.decode("utf-8", "replace"))
+            elif args.cmd == "wad-upload":
+                dest = args.remote or f"sd:/wad/{args.local.name}"
+                print(f"{dest}: {c.wad_put_file(args.local, dest)} bytes")
+            elif args.cmd == "wad-install":
+                wad_path = args.wad
+                local_candidate = Path(args.wad)
+                if local_candidate.is_file():
+                    wad_path = args.remote_path or f"sd:/wad/{local_candidate.name}"
+                    uploaded = c.wad_put_file(local_candidate, wad_path)
+                    print(f"Uploaded {wad_path} ({uploaded} bytes)")
+                flag = " FORCE_CIOS" if args.force_cios else ""
+                c.call(f"WAD_INSTALL {args.target}{flag} {wad_path}")
+                state, msg = c.wait_wad_job()
+                if state != "ok":
+                    raise RemoteError(f"WAD_INSTALL failed: {msg}")
+                print(f"OK: {msg}")
+            elif args.cmd == "wad-uninstall":
+                flag = " FORCE_CIOS" if args.force_cios else ""
+                c.call(f"WAD_UNINSTALL {args.target} {args.title_id}{flag}")
+                state, msg = c.wait_wad_job()
+                if state != "ok":
+                    raise RemoteError(f"WAD_UNINSTALL failed: {msg}")
+                print(f"OK: {msg}")
+            elif args.cmd == "nand-backup":
+                cmd = f"NAND_BACKUP {args.dest}" if args.dest else "NAND_BACKUP"
+                dest, _ = c.call(cmd)
+                print(f"Started NAND backup -> {dest}")
+                state, msg = c.wait_wad_job()
+                if state != "ok":
+                    raise RemoteError(f"NAND_BACKUP failed: {msg}")
+                print(f"OK: {msg}")
             elif args.cmd == "update":
                 c.put(_need_dol(args.dol).read_bytes(), APP_BOOT)
                 print(f"{APP_BOOT} geschrieben, Neustart: {c.call('RESTART')[0]}")

@@ -56,6 +56,29 @@ bool startsWith(std::string_view s, std::string_view prefix) {
     return s.size() >= prefix.size() && s.substr(0, prefix.size()) == prefix;
 }
 
+bool endsWithNoCase(std::string_view s, std::string_view suffix) {
+    if (s.size() < suffix.size()) return false;
+    return equalsNoCase(s.substr(s.size() - suffix.size()), suffix);
+}
+
+bool isSafeExternalDevice(std::string_view dev) {
+    if (equalsNoCase(dev, "sd") || equalsNoCase(dev, "usb")) return true;
+    if (dev.size() == 4 && equalsNoCase(dev.substr(0, 3), "usb") && dev[3] >= '2' && dev[3] <= '9') return true;
+    return false;
+}
+
+bool parseWadTargetWord(std::string_view word, WadTarget& out) {
+    if (equalsNoCase(word, "emunand") || equalsNoCase(word, "emu")) {
+        out = WadTarget::EmuNand;
+        return true;
+    }
+    if (equalsNoCase(word, "sysnand") || equalsNoCase(word, "nand") || equalsNoCase(word, "sys")) {
+        out = WadTarget::SysNand;
+        return true;
+    }
+    return false;
+}
+
 // Datei direkt oder tiefer unter dir/ (mit Dateinamen), ohne Pfadtricks.
 bool fileUnder(std::string_view path, std::string_view dir) {
     if (dir.empty() || !startsWith(path, dir)) return false;
@@ -105,9 +128,11 @@ R parseRemoteLine(std::string_view line) {
         std::string_view name;
         RemoteCmd cmd;
     };
-    constexpr Simple kSimple[] = {{"HELLO", RemoteCmd::Hello}, {"LOG", RemoteCmd::Log},         {"SHOT", RemoteCmd::Shot},
-                                  {"STATE", RemoteCmd::State}, {"GAMES", RemoteCmd::Games},     {"RESTART", RemoteCmd::Restart},
-                                  {"EXIT", RemoteCmd::Exit}};
+    constexpr Simple kSimple[] = {{"HELLO", RemoteCmd::Hello},       {"LOG", RemoteCmd::Log},
+                                  {"SHOT", RemoteCmd::Shot},         {"STATE", RemoteCmd::State},
+                                  {"GAMES", RemoteCmd::Games},       {"RESTART", RemoteCmd::Restart},
+                                  {"EXIT", RemoteCmd::Exit},         {"WAD_FILES", RemoteCmd::WadFiles},
+                                  {"WAD_STATUS", RemoteCmd::WadStatus}};
     for (const Simple& s : kSimple) {
         if (equalsNoCase(verb, s.name)) {
             q.cmd = s.cmd;
@@ -139,6 +164,60 @@ R parseRemoteLine(std::string_view line) {
         q.text = std::string(rest);
         return R::ok(std::move(q));
     }
+    if (equalsNoCase(verb, "WAD_PUT")) {
+        q.cmd = RemoteCmd::WadPut;
+        if (!parseNum(nextWord(rest), q.size) || q.size == 0 || q.size > kRemoteMaxWadPut)
+            return bad("WAD size must be 1..64 MiB");
+        if (!parseNum(nextWord(rest), q.crc, 16)) return bad("CRC32 (hex) missing");
+        if (rest.empty()) return bad("path missing");
+        q.text = std::string(rest);
+        return R::ok(std::move(q));
+    }
+    if (equalsNoCase(verb, "WAD_INSPECT")) {
+        if (rest.empty()) return bad("path missing");
+        q.cmd = RemoteCmd::WadInspect;
+        q.text = std::string(rest);
+        return R::ok(std::move(q));
+    }
+    if (equalsNoCase(verb, "WAD_TITLES")) {
+        q.cmd = RemoteCmd::WadTitles;
+        if (!parseWadTargetWord(nextWord(rest), q.wadTarget)) return bad("target must be emunand or sysnand");
+        return R::ok(std::move(q));
+    }
+    if (equalsNoCase(verb, "WAD_INSTALL")) {
+        q.cmd = RemoteCmd::WadInstall;
+        if (!parseWadTargetWord(nextWord(rest), q.wadTarget)) return bad("target must be emunand or sysnand");
+        std::string_view probe = rest;
+        const std::string_view maybeFlag = nextWord(probe);
+        if (equalsNoCase(maybeFlag, "FORCE_CIOS") || equalsNoCase(maybeFlag, "--force-cios")) {
+            q.forceCios = true;
+            rest = probe;
+        }
+        if (rest.empty()) return bad("path missing");
+        q.text = std::string(rest);
+        return R::ok(std::move(q));
+    }
+    if (equalsNoCase(verb, "WAD_UNINSTALL")) {
+        q.cmd = RemoteCmd::WadUninstall;
+        if (!parseWadTargetWord(nextWord(rest), q.wadTarget)) return bad("target must be emunand or sysnand");
+        const std::string_view tid = nextWord(rest);
+        if (tid.size() != 16) return bad("title ID must be 16 hex chars");
+        for (char c : tid) {
+            const bool hex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+            if (!hex) return bad("title ID must be 16 hex chars");
+        }
+        q.text = std::string(tid);
+        if (const std::string_view flag = nextWord(rest); !flag.empty()) {
+            if (equalsNoCase(flag, "FORCE_CIOS") || equalsNoCase(flag, "--force-cios")) q.forceCios = true;
+            else return bad("unknown option");
+        }
+        return R::ok(std::move(q));
+    }
+    if (equalsNoCase(verb, "NAND_BACKUP")) {
+        q.cmd = RemoteCmd::NandBackup;
+        q.text = std::string(rest);  // optional destination folder; empty = auto timestamped folder on SD
+        return R::ok(std::move(q));
+    }
     return bad("unbekannter Befehl");
 }
 
@@ -148,6 +227,21 @@ bool remotePutAllowed(std::string_view path, std::string_view dataRoot) {
     if (colon == std::string_view::npos || colon == 0) return false;
     const std::string appDir = std::string(path.substr(0, colon)) + ":/apps/newlauncher";
     return fileUnder(path, appDir) || fileUnder(path, dataRoot);
+}
+
+bool remoteWadPutAllowed(std::string_view path, std::string_view dataRoot) {
+    if (path.find('\\') != std::string_view::npos) return false;
+    for (char c : path) {
+        if (static_cast<unsigned char>(c) < 0x20u || c == 0x7F) return false;
+    }
+    if (!endsWithNoCase(path, ".wad")) return false;
+    const std::size_t colon = path.find(":/");
+    if (colon == std::string_view::npos || colon == 0) return false;
+    const std::string_view dev = path.substr(0, colon);
+    if (!isSafeExternalDevice(dev)) return false;
+    const std::string wadDir = std::string(dev) + ":/wad";
+    const std::string dataWadDir = dataRoot.empty() ? std::string() : (std::string(dataRoot) + "/wad");
+    return fileUnder(path, wadDir) || (!dataWadDir.empty() && fileUnder(path, dataWadDir));
 }
 
 std::string remoteReplyHeader(bool ok, std::size_t length, std::string_view info) {

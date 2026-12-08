@@ -7,7 +7,7 @@ if(DEFINED ENV{MSYSTEM})  # vor project(): CMAKE_HOST_SYSTEM_NAME gibt es noch n
     set(CMAKE_DEPENDS_USE_COMPILER FALSE)
 endif()
 
-project(newlauncher VERSION 0.1.3 LANGUAGES C CXX)
+project(newlauncher VERSION 0.2.0 LANGUAGES C CXX)
 
 # Version the launcher reports (log, About, self-update). Development releases pass their dev-X.Y.N version here
 # (see tools/dev_release.py); the default is the project version.
@@ -150,6 +150,11 @@ add_library(nl_core STATIC
     src/core/channel_banner.cpp
     src/core/banner_budget.cpp
     src/core/aes128.cpp
+    src/core/sha1.cpp
+    src/core/wad.cpp
+    src/core/wad_safety.cpp
+    src/core/wad_emunand.cpp
+    src/core/nand_backup.cpp
     src/core/wii_partition.cpp
     src/core/remote_proto.cpp
     src/gfx/draw_list.cpp
@@ -193,6 +198,7 @@ add_library(nl_core STATIC
     src/ui/parental_scene.cpp
     src/ui/wiiload_scene.cpp
     src/ui/transfer_scene.cpp
+    src/ui/wad_scene.cpp
 )
 target_include_directories(nl_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 # Komponentenliste der Seite „Über“ aus THIRD_PARTY.md (Spec v2 3.4), nicht doppelt gepflegt.
@@ -416,6 +422,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "NintendoWii")
         src/platform/nand_emu.cpp
         src/platform/ios_patch.cpp
         src/platform/isfs_fs.cpp
+        src/platform/wad_sysnand.cpp
+        src/platform/wad_worker.cpp
         src/platform/save_worker.cpp
         src/platform/cloud_worker.cpp
         src/platform/device_key.cpp

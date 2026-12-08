@@ -8,6 +8,7 @@
 #include <utility>
 
 #include <network.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include "core/crc32.hpp"
@@ -37,6 +38,12 @@ RemoteServer::~RemoteServer() {
     stop();
     LWP_CondDestroy(cond_);
     LWP_MutexDestroy(mutex_);
+}
+
+void RemoteServer::setDataRoot(std::string dataRoot) {
+    LWP_MutexLock(mutex_);
+    dataRoot_ = std::move(dataRoot);
+    LWP_MutexUnlock(mutex_);
 }
 
 bool RemoteServer::start() {
@@ -208,6 +215,112 @@ bool RemoteServer::recvExact(s32 fd, u8* out, u32 size) {
 namespace {
 // Ausgerichteter Zwischenpuffer in MEM1: große Puffer (SHOT, 600 KB) kamen direkt übergeben falsch an.
 alignas(32) u8 g_sendBuf[4096];
+
+void makeParentDirs(const std::string& filePath) {
+    const std::size_t slash = filePath.rfind('/');
+    if (slash == std::string::npos) return;
+    const std::string dir = filePath.substr(0, slash);
+    std::size_t pos = dir.find(":/");
+    if (pos == std::string::npos) return;
+    pos += 2;
+    while (pos <= dir.size()) {
+        const std::size_t next = dir.find('/', pos);
+        const std::string sub = dir.substr(0, next);
+        if (!sub.empty()) mkdir(sub.c_str(), 0755);
+        if (next == std::string::npos) break;
+        pos = next + 1;
+    }
+}
+
+bool replaceFileSafe(const std::string& part, const std::string& dest) {
+    struct stat st{};
+    const bool had = stat(dest.c_str(), &st) == 0;
+    const std::string old = dest + ".nlold";
+    if (had) {
+        std::remove(old.c_str());
+        if (std::rename(dest.c_str(), old.c_str()) != 0) return false;
+    }
+    if (std::rename(part.c_str(), dest.c_str()) != 0) {
+        if (had) std::rename(old.c_str(), dest.c_str());
+        return false;
+    }
+    if (had) std::remove(old.c_str());
+    return true;
+}
+}  // namespace
+
+bool RemoteServer::handleWadPut(s32 fd, const RemoteRequest& req, bool& outOk, std::string& outInfo) {
+    outOk = false;
+    std::string rootCopy;
+    LWP_MutexLock(mutex_);
+    rootCopy = dataRoot_;
+    LWP_MutexUnlock(mutex_);
+
+    const bool allowed = remoteWadPutAllowed(req.text, rootCopy);
+    const std::string partPath = req.text + ".nlpart";
+    std::FILE* fp = nullptr;
+    if (allowed) {
+        makeParentDirs(req.text);
+        fp = std::fopen(partPath.c_str(), "wb");
+        if (fp == nullptr) outInfo = "cannot open destination";
+    } else {
+        outInfo = "path not allowed";
+    }
+
+    constexpr u32 kChunk = 32u * 1024u;
+    std::vector<u8> buf(kChunk);
+    u32 remaining = req.size;
+    u32 runningCrc = 0;
+    bool writeOk = (fp != nullptr);
+
+    while (remaining > 0) {
+        const u32 want = std::min<u32>(remaining, kChunk);
+        if (!recvExact(fd, buf.data(), want)) {
+            if (fp != nullptr) {
+                std::fclose(fp);
+                std::remove(partPath.c_str());
+            }
+            return false;  // connection dropped
+        }
+        if (writeOk) {
+            runningCrc = crc32(std::span<const u8>(buf.data(), want), runningCrc);
+            if (std::fwrite(buf.data(), 1, want, fp) != want) {
+                writeOk = false;
+                outInfo = "write failed";
+            }
+        }
+        remaining -= want;
+    }
+
+    if (fp != nullptr) {
+        const bool flushed = std::fflush(fp) == 0;
+        const bool closed = std::fclose(fp) == 0;
+        if (!flushed || !closed) {
+            writeOk = false;
+            if (outInfo.empty()) outInfo = "flush failed";
+        }
+    }
+
+    if (writeOk) {
+        if (runningCrc != req.crc) {
+            std::remove(partPath.c_str());
+            outInfo = "CRC mismatch";
+        } else if (!replaceFileSafe(partPath, req.text)) {
+            std::remove(partPath.c_str());
+            outInfo = "rename failed";
+        } else {
+            outOk = true;
+            outInfo = std::to_string(req.size);
+        }
+    } else if (allowed) {
+        std::remove(partPath.c_str());
+    }
+
+    char line[192];
+    std::snprintf(line, sizeof line, "NL_REMOTE wad_put %s bytes=%u %s", req.text.c_str(),
+                  static_cast<unsigned>(req.size), outOk ? "ok" : "fail");
+    log(line);
+    return true;
 }
 
 bool RemoteServer::sendAll(s32 fd, const u8* data, std::size_t size) {
@@ -243,7 +356,10 @@ void RemoteServer::serve(s32 fd) {
             RemoteRequest req = std::move(parsed).value();
             std::vector<u8> data;
             bool ready = true;
-            if (req.cmd == RemoteCmd::Put) {
+            if (req.cmd == RemoteCmd::WadPut) {
+                if (!handleWadPut(fd, req, ok, info)) return;
+                ready = false;
+            } else if (req.cmd == RemoteCmd::Put) {
                 data.resize(req.size);
                 if (!recvExact(fd, data.data(), req.size)) return;
                 if (crc32(data) != req.crc) {

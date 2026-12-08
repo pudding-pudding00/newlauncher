@@ -33,8 +33,10 @@ void stepThemePack(Config& c, std::span<const std::string> packs, int dir) {
 
 bool isAction(SettingRow r) {
     return r == SettingRow::Rescan || r == SettingRow::FetchCovers || r == SettingRow::ClearCovers || r == SettingRow::VcMap ||
-           r == SettingRow::Emulators || r == SettingRow::WiiGames || r == SettingRow::GcGames || r == SettingRow::Cloud || r == SettingRow::Parental || r == SettingRow::Transfer || r == SettingRow::Setup || r == SettingRow::SysInfo ||
-           r == SettingRow::About || r == SettingRow::SelfUpdate || r == SettingRow::Restart;
+           r == SettingRow::Emulators || r == SettingRow::WiiGames || r == SettingRow::GcGames || r == SettingRow::Cloud ||
+           r == SettingRow::Parental || r == SettingRow::Transfer || r == SettingRow::WadManager ||
+           r == SettingRow::Setup || r == SettingRow::SysInfo || r == SettingRow::About ||
+           r == SettingRow::SelfUpdate || r == SettingRow::Restart;
 }
 
 void stepSetting(Config& c, SettingRow r, int dir) {
@@ -54,6 +56,7 @@ void stepSetting(Config& c, SettingRow r, int dir) {
             break;
         case SettingRow::Sort: c.sortOrder = cycle(c.sortOrder, 4, dir); break;
         case SettingRow::Wiiload: c.wiiloadMode = cycle(c.wiiloadMode, 3, dir); break;
+        case SettingRow::Remote: c.remoteEnabled = !c.remoteEnabled; break;
         case SettingRow::Library:
         {
             // Umlauf Auto → USB → SD; eine eigene Liste aus config.ini steht vor Auto.
@@ -83,6 +86,7 @@ void stepSetting(Config& c, SettingRow r, int dir) {
         case SettingRow::Cloud:
         case SettingRow::Parental:
         case SettingRow::Transfer:
+        case SettingRow::WadManager:
         case SettingRow::Setup:
         case SettingRow::SysInfo:
         case SettingRow::About:

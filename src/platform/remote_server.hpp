@@ -26,6 +26,7 @@ public:
     bool start();  // Thread starten; false, wenn das nicht ging
     void stop();   // Verbindung und Port schließen, Thread beenden (vor NetService::shutdown aufrufen)
     bool running() const { return thread_ != LWP_THREAD_NULL; }
+    void setDataRoot(std::string dataRoot);  // base directory for WAD_PUT path validation
 
     // Haupt-Thread: nächste Anfrage (höchstens eine gleichzeitig). data enthält bei PUT die geprüften Bytes.
     bool take(RemoteRequest& out, std::vector<u8>& data);
@@ -44,6 +45,7 @@ private:
     void serve(s32 fd);
     bool recvLine(s32 fd, std::string& line);
     bool recvExact(s32 fd, u8* out, u32 size);
+    bool handleWadPut(s32 fd, const RemoteRequest& req, bool& outOk, std::string& outInfo);
     bool sendAll(s32 fd, const u8* data, std::size_t size);
     bool waitReady(s32 fd, u32 events);  // false bei stop_ oder Fehler
     bool openListen();
@@ -55,6 +57,7 @@ private:
     cond_t cond_ = LWP_COND_NULL;
     volatile bool stop_ = false;
     s32 listen_ = -1;
+    std::string dataRoot_;
     std::string pending_;  // Rest nach der letzten Zeile (z. B. Anfang der PUT-Daten)
 
     State state_ = State::Idle;

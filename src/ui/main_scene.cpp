@@ -596,12 +596,19 @@ void MainScene::drawTile(const UiContext& ctx, gfx::DrawList& dl, int index, Rec
 
     // Focus ring: the rounded tile ring for the placeholder, fading into a ring that follows the cover's own
     // shape (its alpha silhouette dilated by 3 px), so rounded or disc-shaped covers get a matching border.
+    if (focused) {
+        gfx::roundRect(dl, s, Rect{r.x, r.y + 3.0f, r.w, r.h}, 11.0f, Color{0, 0, 0, 44});
+    }
     if (focused && coverAlpha < 1.0f) {
+        Color halo = t.accent;
+        halo.a = static_cast<u8>(static_cast<float>(halo.a) * (1.0f - coverAlpha) * 0.30f);
+        gfx::roundRect(dl, s, grow(r, 5.5f), 15.5f, halo);
         Color ring = t.accent;
         ring.a = static_cast<u8>(static_cast<float>(ring.a) * (1.0f - coverAlpha));
         gfx::roundRect(dl, s, grow(r, 3), 13, ring);
     }
-    gfx::roundRect(dl, s, r, 10, focused ? t.tileFocus : t.tile);
+    gfx::roundRect(dl, s, r, 10, t.barBorder);
+    gfx::roundRect(dl, s, Rect{r.x + 1.0f, r.y + 1.0f, r.w - 2.0f, r.h - 2.0f}, 9, focused ? t.tileFocus : t.tile);
     if (focused && coverAlpha > 0.0f) {
         Color ring = t.accent;
         ring.a = static_cast<u8>(static_cast<float>(ring.a) * coverAlpha);
@@ -665,8 +672,7 @@ void MainScene::drawTopBar(const UiContext& ctx, gfx::DrawList& dl) const {
     const Theme& t = *ctx.theme;
     const gfx::AtlasShapes& s = *ctx.shapes;
     const float barH = grid_.viewTop();
-    gfx::fillRect(dl, s, Rect{0, 0, ctx.width, barH}, t.bar);
-    gfx::fillRect(dl, s, Rect{0, barH - 1, ctx.width, 1}, t.barBorder);
+    gfx::wiiBar(dl, s, Rect{0, 0, ctx.width, barH}, t.bar, t.barBorder, t.accent, true);
 
     const gfx::FontFace& pill = ctx.fonts->face(FontSize::Body, FontWeight::Medium);
     for (int i = 0; i < barCount_; ++i) {
@@ -674,10 +680,10 @@ void MainScene::drawTopBar(const UiContext& ctx, gfx::DrawList& dl) const {
         if (r.x > ctx.width || r.x + r.w < 0) continue;
         Color text = t.text2;
         if (i == barIndex_) {
-            gfx::roundRect(dl, s, r, kPillH / 2, t.accent);
+            gfx::wiiButton(dl, s, r, kPillH / 2, t.accent, t.barBorder, false, t.accent);
             text = t.onAccent;
         } else if (i == hoverBar_) {
-            gfx::roundRect(dl, s, r, kPillH / 2, t.accentSoft);
+            gfx::wiiButton(dl, s, r, kPillH / 2, t.accentSoft, t.barBorder, false, t.accent);
             text = t.accentSoftText;
         }
         gfx::drawText(dl, pill, r.x + 12, r.y + 16 + (pill.ascent - pill.descent) / 2, barLabelText(i), text);
@@ -688,15 +694,18 @@ void MainScene::drawInfoBar(const UiContext& ctx, gfx::DrawList& dl) const {
     const Theme& t = *ctx.theme;
     const gfx::AtlasShapes& s = *ctx.shapes;
     const float barH = infoBarH(ctx), top = ctx.height - barH, mid = top + barH / 2;
-    gfx::fillRect(dl, s, Rect{0, top, ctx.width, barH}, t.bar);
-    gfx::fillRect(dl, s, Rect{0, top, ctx.width, 1}, t.barBorder);
+    gfx::wiiBar(dl, s, Rect{0, top, ctx.width, barH}, t.bar, t.barBorder, t.accent, false);
 
     const Rect home = homeRect(ctx), gear = gearRect(ctx);
-    gfx::circle(dl, s, home.x + kButtonR, home.y + kButtonR, kButtonR, hover_ == Hover::Home ? t.accentSoft : t.bg);
-    drawHomeIcon(dl, s, home.x + kButtonR, home.y + kButtonR, t.text);
-    const Color gearBg = hover_ == Hover::Gear ? t.accentSoft : t.bg;
-    gfx::circle(dl, s, gear.x + kButtonR, gear.y + kButtonR, kButtonR, gearBg);
-    drawGearIcon(dl, s, gear.x + kButtonR, gear.y + kButtonR, t.text, gearBg);
+    const bool homeHover = hover_ == Hover::Home;
+    gfx::wiiCircleButton(dl, s, home.x + kButtonR, home.y + kButtonR, kButtonR, homeHover ? t.accentSoft : t.tile,
+                         t.barBorder, homeHover, t.accent);
+    drawHomeIcon(dl, s, home.x + kButtonR, home.y + kButtonR, homeHover ? t.accentSoftText : t.text);
+    const bool gearHover = hover_ == Hover::Gear;
+    const Color gearBg = gearHover ? t.accentSoft : t.tile;
+    gfx::wiiCircleButton(dl, s, gear.x + kButtonR, gear.y + kButtonR, kButtonR, gearBg, t.barBorder, gearHover,
+                         t.accent);
+    drawGearIcon(dl, s, gear.x + kButtonR, gear.y + kButtonR, gearHover ? t.accentSoftText : t.text, gearBg);
 
     const gfx::FontFace& clock = ctx.fonts->face(FontSize::Body, FontWeight::Medium);
     const float clockW = gfx::measureText(clock, clockBuf_);
@@ -730,9 +739,16 @@ void MainScene::drawInfoBar(const UiContext& ctx, gfx::DrawList& dl) const {
 void MainScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
     const Theme& t = *ctx.theme;
     gfx::fillRect(dl, *ctx.shapes, Rect{0, 0, ctx.width, ctx.height}, t.bg);
-    if (ctx.background)  // Hintergrundbild unter allem, auf den ganzen Bildschirm gestreckt
+    if (ctx.background) {  // Hintergrundbild unter allem, auf den ganzen Bildschirm gestreckt
         dl.quad(gfx::kBackgroundTexture, Rect{0, 0, ctx.width, ctx.height},
                 gfx::UvRect{0.0f, 0.0f, ctx.backgroundU1, ctx.backgroundV1}, Color{255, 255, 255, 255});
+    } else {
+        // Classic subtle Wii System Menu horizontal pinstripes
+        const Color stripe{t.barBorder.r, t.barBorder.g, t.barBorder.b, 38};
+        for (float y = grid_.viewTop() + 4.0f; y < ctx.height - infoBarH(ctx); y += 8.0f) {
+            gfx::fillRect(dl, *ctx.shapes, Rect{0.0f, y, ctx.width, 2.0f}, stripe);
+        }
+    }
 
     const float scroll = scroll_.value();
     const float viewTop = grid_.viewTop(), viewBottom = viewTop + grid_.viewHeight();

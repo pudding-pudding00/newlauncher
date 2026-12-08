@@ -47,6 +47,7 @@ New in newlauncher:
 | `main.cpp` (before `set_wip_list`) | `returnToStub = hooktype == 0 && nlrs_stub_ok(0x80001800) && nlrs_params_ok(0x80002800)` (signature "STUBHAXX" and parameter block; includes `launch/return_stub/stub_check.h`); the disc ID for WiiRD (`memcpy` to `0x80001800`) is then skipped. | The stub is at `0x80001800`. With the code handler (cheats) that memory is taken, so only without a hook (M21). |
 | `apploader.c`, `ChannelHandler.cpp` | `PatchReturnTo` is also called with `returnToStub` (`if(returnTo \|\| returnToStub)`). | Applies to games and channels (M21). |
 | `disc.c` `copy_frag_list` | Uses `memalign(32, sizeof(FragList))` instead of `malloc(sizeof(FragList))`. | Ensures 32-byte cache-line alignment for `DCFlushRange` and d2x IOS DMA in `WDVD_SetFragList`. |
+| `patchcode.c` `PatchFix480p`, `apploader.c` `Apploader_Run` | Flushes D-cache and invalidates I-cache after `PatchFix480p` and after post-apploader patches (`patch_sdcard`, `patch_kirby`, `patch_re4`, `Patch_MKWii_vulnerability`, Wiimmfi). | On Broadway (PPC 750CL), L1 D-cache and I-cache are not coherent; without flushing, patched instructions (e.g. 480p fix in `VIInit`) can execute stale RAM contents and hang on a black screen. |
 | all | line endings CRLF → LF | the repository's `.gitattributes` (`eol=lf`) |
 
 ### Build options (CMake target `nl_game_booter`)

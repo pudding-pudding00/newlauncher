@@ -97,8 +97,17 @@ u32 Apploader_Run(u8 vidMode, GXRModeObj *vmode, bool vipatch, bool countryStrin
 	/* Initialize apploader */
 	appldr_init(gprintf);
 
+	u32 minDst = 0xFFFFFFFFu;
+	u32 maxDst = 0u;
 	while(appldr_main(&dst, &len, &offset))
 	{
+		if(len > 0)
+		{
+			u32 start = (u32)dst;
+			u32 end = start + (u32)len;
+			if(start < minDst) minDst = start;
+			if(end > maxDst) maxDst = end;
+		}
 		/* Read data from DVD */
 		WDVD_Read(dst, len, offset);
 		// if server is wiimmfi and game is mario kart wii don't patch private server here, do_new_wiimfi() patches it below.
@@ -143,6 +152,12 @@ u32 Apploader_Run(u8 vidMode, GXRModeObj *vmode, bool vipatch, bool countryStrin
 			do_new_wiimmfi_nonMKWii();// does not patch the server address - done in maindolpatches()
 		else // This is MKWii, perform the known patch from 2018.
 			do_new_wiimmfi();// includes patching the server address
+	}
+
+	if(maxDst > minDst)
+	{
+		DCFlushRange((void*)minDst, maxDst - minDst);
+		ICInvalidateRange((void*)minDst, maxDst - minDst);
 	}
 
 	/* Set entry point from apploader */

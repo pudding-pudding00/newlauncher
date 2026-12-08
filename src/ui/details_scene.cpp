@@ -358,11 +358,15 @@ void DetailsScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
     const Theme& t = *ctx.theme;
     const gfx::AtlasShapes& s = *ctx.shapes;
     gfx::fillRect(dl, s, Rect{0, 0, ctx.width, ctx.height}, t.bg);
+    const Color stripe{t.barBorder.r, t.barBorder.g, t.barBorder.b, 38};
+    for (float y = 4.0f; y < ctx.height - kInfoBarH; y += 8.0f) {
+        gfx::fillRect(dl, s, Rect{0.0f, y, ctx.width, 2.0f}, stripe);
+    }
     if (!hasGame_) return;
 
     // Cover über dem Platzhalter (Konsolenname), eingeblendet mit dem Alpha des Providers
     const Rect cover{kMargin, kTop, kCoverW, kCoverH};
-    gfx::roundRect(dl, s, cover, 14, t.tile);
+    gfx::wiiPanel(dl, s, cover, 14, t.tile, t.barBorder);
     const gfx::FontFace& big = ctx.fonts->face(FontSize::Title, FontWeight::Medium);
     const char* label = consoleLabel(game_.console);
     const float lw = gfx::measureText(big, label);
@@ -428,8 +432,7 @@ void DetailsScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
         const Rect upper = cheatsRect(ctx);
         const Rect row{upper.x, upper.y, hasSave_ ? kButtonW : 2 * kButtonW + 16.0f, kMethodH};
         const bool focused = focus_ == kFocusMethod;
-        if (focused) gfx::roundRect(dl, s, Rect{row.x - 3, row.y - 3, row.w + 6, row.h + 6}, kMethodH / 2 + 3, t.accent);
-        gfx::roundRect(dl, s, row, kMethodH / 2, t.tile);
+        gfx::wiiButton(dl, s, row, kMethodH / 2, focused ? t.tileFocus : t.tile, t.barBorder, focused, t.accent);
         gfx::drawTextEllipsis(dl, body, row.x + 16, row.y + row.h / 2 + (body.ascent - body.descent) / 2, row.w - 32, method_, t.text);
         if (hint_[0] != '\0')
             gfx::drawTextEllipsis(dl, body, b0.x, b0.y + kButtonH + 12 + body.ascent, w, hint_, t.text2);
@@ -439,8 +442,7 @@ void DetailsScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
     if (hasCheats_) {
         const Rect row = cheatsRect(ctx);
         const bool focused = focus_ == kFocusCheats;
-        if (focused) gfx::roundRect(dl, s, Rect{row.x - 3, row.y - 3, row.w + 6, row.h + 6}, kMethodH / 2 + 3, t.accent);
-        gfx::roundRect(dl, s, row, kMethodH / 2, t.tile);
+        gfx::wiiButton(dl, s, row, kMethodH / 2, focused ? t.tileFocus : t.tile, t.barBorder, focused, t.accent);
         gfx::drawTextEllipsis(dl, body, row.x + 16, row.y + row.h / 2 + (body.ascent - body.descent) / 2, row.w - 32,
                               tr(Str::DetailsCheats), t.text);
     }
@@ -449,8 +451,7 @@ void DetailsScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
     if (hasSave_) {
         const Rect row = saveRect(ctx);
         const bool focused = focus_ == kFocusSave;
-        if (focused) gfx::roundRect(dl, s, Rect{row.x - 3, row.y - 3, row.w + 6, row.h + 6}, kMethodH / 2 + 3, t.accent);
-        gfx::roundRect(dl, s, row, kMethodH / 2, t.tile);
+        gfx::wiiButton(dl, s, row, kMethodH / 2, focused ? t.tileFocus : t.tile, t.barBorder, focused, t.accent);
         gfx::drawTextEllipsis(dl, body, row.x + 16, row.y + row.h / 2 + (body.ascent - body.descent) / 2, row.w - 32,
                               tr(Str::DetailsSave), t.text);
     }
@@ -459,8 +460,7 @@ void DetailsScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
     if (hasCategories()) {
         const Rect row = categoriesRect(ctx);
         const bool focused = focus_ == kFocusCategories;
-        if (focused) gfx::roundRect(dl, s, Rect{row.x - 3, row.y - 3, row.w + 6, row.h + 6}, kMethodH / 2 + 3, t.accent);
-        gfx::roundRect(dl, s, row, kMethodH / 2, t.tile);
+        gfx::wiiButton(dl, s, row, kMethodH / 2, focused ? t.tileFocus : t.tile, t.barBorder, focused, t.accent);
         const std::size_t i = static_cast<std::size_t>(catIndex_);
         const std::string text = std::string(tr(Str::Categories)) + ":  < " + (catChecked_[i] ? "[x] " : "[ ] ") +
                                  catNames_[i] + " >";
@@ -475,8 +475,7 @@ void DetailsScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
         const Rect r = buttonRect(ctx, i);
         const bool focused = i == focus_;  // kFocusMethod hebt keinen Knopf hervor
         const Color bg = focused ? t.accent : (i == 0 ? t.accentSoft : t.tile);
-        if (focused) gfx::roundRect(dl, s, Rect{r.x - 3, r.y - 3, r.w + 6, r.h + 6}, kButtonH / 2 + 3, t.accent);
-        gfx::roundRect(dl, s, r, kButtonH / 2, bg);
+        gfx::wiiButton(dl, s, r, kButtonH / 2, bg, t.barBorder, focused, t.accent);
         const float tw = gfx::measureText(bf, labels[i]);
         gfx::drawTextEllipsis(dl, bf, tw < r.w - 16 ? r.x + (r.w - tw) / 2 : r.x + 8, r.y + r.h / 2 + (bf.ascent - bf.descent) / 2,
                               r.w - 16, labels[i], focused ? t.onAccent : (i == 0 ? t.accentSoftText : t.text));
@@ -484,8 +483,7 @@ void DetailsScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
 
     // Infoleiste: Tastenhilfe, Uhrzeit
     const float top = ctx.height - kInfoBarH;
-    gfx::fillRect(dl, s, Rect{0, top, ctx.width, kInfoBarH}, t.bar);
-    gfx::fillRect(dl, s, Rect{0, top, ctx.width, 1}, t.barBorder);
+    gfx::wiiBar(dl, s, Rect{0, top, ctx.width, kInfoBarH}, t.bar, t.barBorder, t.accent, false);
     gfx::drawTextEllipsis(dl, body, kMargin, top + 36 + (body.ascent - body.descent) / 2, ctx.width - 2 * kMargin - 80,
                           tr(game_.console == Console::Wii || game_.console == Console::Gc ? Str::DetailsHelpOptions
                                                                                             : Str::DetailsHelp),

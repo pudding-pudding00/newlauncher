@@ -199,6 +199,8 @@ Result<void> IsfsFileSystem::writeAtomic(std::string_view file, std::span<const 
         (void)ISFS_Delete(tn.s);
         return R::err(fsError(rc, what, file));
     };
+    // Set owner and group while the file is still empty (IOS returns -115 FileNotEmpty when changing UID of a non-empty file).
+    if (const s32 rc = setAttr(tmp, a); rc < 0) return fail(rc, "SetAttr");
     const s32 fd = ISFS_Open(tn.s, ISFS_OPEN_WRITE);
     if (fd < 0) return fail(fd, "Open");
     AlignedBuf buf = alignedAlloc(kChunk);
@@ -216,8 +218,6 @@ Result<void> IsfsFileSystem::writeAtomic(std::string_view file, std::span<const 
         }
     }
     if (const s32 rc = ISFS_Close(fd); rc < 0) return fail(rc, "Close");
-    // Eigentümer und Gruppe gehören dem Spiel, nicht dem Launcher.
-    if (const s32 rc = setAttr(tmp, a); rc < 0) return fail(rc, "SetAttr");
 
     // S1 offen: ob ISFS_Rename ein vorhandenes Ziel ersetzt, ist auf der Wii zu bestätigen. Wenn nicht, wird das Ziel
     // gelöscht und erneut umbenannt; für diese Lücke hält das Journal aus save_backup den alten Stand.

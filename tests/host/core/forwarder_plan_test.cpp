@@ -48,7 +48,35 @@ TEST_CASE("needsPriiloaderMigration and migratePriiloaderToForwarder detect stal
     test::MemFileSystem staleFs;
     staleFs.addFile(std::string(kPriiloaderMainBin), oldRivo);
     CHECK(needsPriiloaderMigration(staleFs, fwd));
-    CHECK(migratePriiloaderToForwarder(staleFs, fwd) == PriiloaderMigrateOutcome::Migrated);
+    std::string err;
+    CHECK(migratePriiloaderToForwarder(staleFs, fwd, &err) == PriiloaderMigrateOutcome::Migrated);
+    CHECK(err.empty());
     CHECK_FALSE(needsPriiloaderMigration(staleFs, fwd));
-    CHECK(migratePriiloaderToForwarder(staleFs, fwd) == PriiloaderMigrateOutcome::AlreadyForwarder);
+    CHECK(migratePriiloaderToForwarder(staleFs, fwd, &err) == PriiloaderMigrateOutcome::AlreadyForwarder);
+
+    // A different/older forwarder containing split literals must not be mistaken for a stale Rivo DOL.
+    const std::vector<u8> oldFwd{'N', 'L', '_', '\0', 'R', 'E', 'A', 'D', 'Y', '\0', 'S', 'C', 'E', 'N', 'E'};
+    test::MemFileSystem oldFwdFs;
+    oldFwdFs.addFile(std::string(kPriiloaderMainBin), oldFwd);
+    CHECK_FALSE(needsPriiloaderMigration(oldFwdFs, fwd));
+    CHECK(migratePriiloaderToForwarder(oldFwdFs, fwd, &err) == PriiloaderMigrateOutcome::OtherApp);
+
+    struct ReadOnlyFs final : FileSystem {
+        test::MemFileSystem inner;
+        Result<std::vector<DirEntry>> list(std::string_view d) override { return inner.list(d); }
+        Result<std::size_t> read(std::string_view f, u64 off, std::span<u8> out) override {
+            return inner.read(f, off, out);
+        }
+        Result<std::vector<u8>> readAll(std::string_view f, std::size_t max) override { return inner.readAll(f, max); }
+        Result<void> writeAtomic(std::string_view, std::span<const u8>) override {
+            return Result<void>::err(Error{ErrorCode::IoError, "SetAttr (-102)"});
+        }
+        Result<void> makeDirs(std::string_view d) override { return inner.makeDirs(d); }
+        Result<void> removeFile(std::string_view f) override { return inner.removeFile(f); }
+        Result<void> renameFile(std::string_view a, std::string_view b) override { return inner.renameFile(a, b); }
+    };
+    ReadOnlyFs failFs;
+    failFs.inner.addFile(std::string(kPriiloaderMainBin), oldRivo);
+    CHECK(migratePriiloaderToForwarder(failFs, fwd, &err) == PriiloaderMigrateOutcome::Failed);
+    CHECK(err == "SetAttr (-102)");
 }

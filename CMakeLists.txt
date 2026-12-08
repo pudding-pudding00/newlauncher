@@ -208,6 +208,7 @@ add_library(nl_core STATIC
     src/ui/cheats_scene.cpp
     src/ui/vc_map_scene.cpp
     src/ui/dialog_scene.cpp
+    src/ui/update_scene.cpp
     src/ui/choice_dialog.cpp
     src/ui/saves_scene.cpp
     src/ui/cloud_scene.cpp

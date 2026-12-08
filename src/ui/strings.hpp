@@ -402,6 +402,10 @@
     X(UpdateTitle, "Update", "Update") \
     X(UpdateChecking, "Suche nach Updates …", "Checking for updates …") \
     X(UpdateProgress, "Update wird geladen … %u %%", "Downloading update … %u %%") \
+    X(UpdateVerifying, "Update wird geprüft …", "Verifying update …") \
+    X(UpdateExtracting, "Update wird entpackt … %u %%", "Extracting update … %u %%") \
+    X(UpdateInstalling, "Update wird installiert … %u %%", "Installing update … %u %%") \
+    X(UpdateWaitHint, "Bitte warten und die Wii nicht ausschalten.", "Please wait and do not power off the Wii.") \
     X(UpdateCurrent, "Rivo ist aktuell (Version %s).", "Rivo is up to date (version %s).") \
     X(UpdateInstalled, "Version %s ist installiert.\nNach OK startet Rivo neu.", \
       "Version %s is installed.\nRivo restarts after OK.") \

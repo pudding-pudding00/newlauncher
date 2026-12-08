@@ -103,6 +103,7 @@ void applyDebugIni(Config& c, const IniDoc& ini) {
     c.debugWiiloadPort = static_cast<u16>(parseIntIn(ini.get("debug", "wiiload_port"), 1, 65535, 0));
     c.debugFtpPort = static_cast<u16>(parseIntIn(ini.get("debug", "ftp_port"), 1, 65535, 0));
     c.debugFtpPass = std::string(trim(ini.get("debug", "ftp_pass")));
+    c.debugWadInstall = std::string(trim(ini.get("debug", "wad_install")));
 }
 
 Config configFromIni(const IniDoc& ini, bool tls) {
@@ -177,6 +178,9 @@ Config configFromIni(const IniDoc& ini, bool tls) {
     if (wl == "confirm") c.wiiloadMode = WiiloadMode::Confirm;
     else if (wl == "auto") c.wiiloadMode = WiiloadMode::Auto;
     else if (!wl.empty() && wl != "off") c.badKeys.emplace_back("network.wiiload");
+    const std::string_view rem = trim(ini.get("network", "remote"));
+    if (rem == "on" || rem == "1" || rem == "true") c.remoteEnabled = true;
+    else if (!rem.empty() && rem != "off" && rem != "0" && rem != "false") c.badKeys.emplace_back("network.remote");
     const std::string_view ftpPortStr = trim(ini.get("network", "ftp_port"));
     if (!ftpPortStr.empty()) {
         const int p = parseIntIn(ftpPortStr, 1, 65535, -1);
@@ -236,6 +240,7 @@ std::vector<IniValue> configValues(const Config& c) {
     if (!c.emuNandPath.empty()) v.push_back({"emunand", "path", c.emuNandPath});
     v.push_back({"cloud", "provider", std::string(providerName(c.cloudProvider))});
     v.push_back({"network", "wiiload", std::string(wiiloadModeName(c.wiiloadMode))});
+    v.push_back({"network", "remote", c.remoteEnabled ? "on" : "off"});
     v.push_back({"network", "ftp_port", std::to_string(c.ftpPort)});
     v.push_back({"network", "ftp_user", c.ftpUser});
     return v;

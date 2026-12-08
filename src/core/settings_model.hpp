@@ -34,7 +34,9 @@ enum class SettingRow : u8 {
     Cloud,     // Cloud-Spielstände (M27): Untermenü
     Parental,  // Kindersicherung (M17)
     Wiiload,   // wiiload v0.5 TCP receiver (M31): off|confirm|auto
+    Remote,    // TCP remote control on port 4300 (M35): off|on
     Transfer,  // File Transfer (FTP, M32): action opening TransferScene
+    WadManager,  // WAD Manager (M35): action opening WadScene
     Setup,    // Einrichtungs-Assistent (M13)
     SysInfo,  // Systeminfo (M13)
     About,  // Version, Lizenz, Drittanbieter (M11)

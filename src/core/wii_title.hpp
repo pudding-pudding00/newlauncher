@@ -2,6 +2,7 @@
 // NAND-Titel (Spec 6.7): TMD lesen, um den Banner-Content zu finden, und den Kanalnamen aus dem
 // IMET-Header des Banners. Reine Byte-Auswertung, plattformfrei; das Lesen aus dem NAND macht platform/.
 
+#include <array>
 #include <cstddef>
 #include <optional>
 #include <span>
@@ -24,9 +25,11 @@ struct TmdContent {
     u16 index = 0;
     u16 type = 0;
     u64 size = 0;
+    std::array<u8, 20> sha1{};
 };
 
 struct TmdInfo {
+    u64 requiredIos = 0;   // 0x184 (sys_version)
     u64 titleId = 0;
     u16 titleVersion = 0;  // 0x1DC; cIOS-Stubs: 0xFF00
     u16 bootIndex = 0;

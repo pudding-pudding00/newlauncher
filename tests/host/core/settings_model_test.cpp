@@ -204,3 +204,14 @@ TEST_CASE("M27: Cloud-Zeile ist eine Aktion vor der Kindersicherung") {
     Config c;
     CHECK(settingEnabled(c, SettingRow::Cloud));
 }
+
+TEST_CASE("M35: Remote toggle and WAD Manager action rows") {
+    Config c;
+    CHECK_FALSE(c.remoteEnabled);
+    CHECK_FALSE(isAction(SettingRow::Remote));
+    stepSetting(c, SettingRow::Remote, 1);
+    CHECK(c.remoteEnabled);
+    stepSetting(c, SettingRow::Remote, -1);
+    CHECK_FALSE(c.remoteEnabled);
+    CHECK(isAction(SettingRow::WadManager));
+}

@@ -32,6 +32,7 @@ Last updated: 2026-11-30. Current version: **0.1.0**. All planned milestones thr
 | M32 | FTP file transfer (PIN login, passive mode) | #9 |
 | M33 | `wii_tls` updated to **libwiitls v1.1.1**, isolated Dolphin dev TLS, release guard | #11, #12 |
 | M34 | Code-scanning fixes | #7 |
+| M35 | WAD Manager (EmuNAND + SysNAND with brick protection & cIOS warnings), ISFS NAND backup, in-app UI, streaming TCP remote WAD/NAND control & Settings toggle (`v0.2.0`) | feat/m35-wad-manager |
 | – | **v0.1.0**: review fixes (FTP login lockout, PASV peer check and safe uploads, wiiload hold/teardown and PIN gate, ZIP installs that keep existing files, channel staging with banner), dev releases follow the project version | this PR |
 
 CI (`.github/workflows/build.yml`) builds Wii DOLs with and without TLS and runs all host and Python tool tests. Every merge into `main` publishes a development pre-release `dev-X.Y.N` in the line of the project version (`.github/workflows/dev-release.yml`); stable versions are tagged `vX.Y.Z` (`.github/workflows/release.yml`).

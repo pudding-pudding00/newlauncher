@@ -497,7 +497,34 @@
     X(TransferConnected, "Verbunden: %s", "Connected: %s") \
     X(TransferActive, "%s: %s (%u KB)", "%s: %s (%u KB)") \
     X(TransferNoNet, "Kein Netzwerk verfügbar.", "No network available.") \
-    X(TransferHelp, "B Beenden", "B Stop & Close")
+    X(TransferHelp, "B Beenden", "B Stop & Close") \
+    X(RemoteSetting, "Fernsteuerung (Port 4300)", "Remote Control (Port 4300)") \
+    X(WadManagerSetting, "WAD-Manager", "WAD Manager") \
+    X(WadTitle, "WAD-Manager", "WAD Manager") \
+    X(WadTargetEmu, "Ziel: EmuNAND", "Target: EmuNAND") \
+    X(WadTargetSys, "Ziel: SysNAND", "Target: SysNAND") \
+    X(WadTabInstall, "Installieren (.wad)", "Install (.wad)") \
+    X(WadTabInstalled, "Installierte Titel", "Installed Titles") \
+    X(WadEmptyFiles, "Keine .wad-Dateien in sd:/wad oder usb:/wad gefunden.", "No .wad files found in sd:/wad or usb:/wad.") \
+    X(WadEmptyTitles, "Keine verwaltbaren Titel auf diesem Ziel gefunden.", "No manageable titles found on this target.") \
+    X(WadEmuNotConfigured, "EmuNAND nicht eingerichtet ([emunand] path).", "EmuNAND not configured ([emunand] path).") \
+    X(WadHelp, "▲▼ Wählen · ◀▶ Modus · 1 Ziel · 2 NAND-Backup · A Aktion · B Zurück", "▲▼ Select · ◀▶ Mode · 1 Target · 2 NAND Backup · A Action · B Back") \
+    X(WadBusy, "Vorgang läuft – bitte Konsole nicht ausschalten …", "Operation in progress – do not power off …") \
+    X(WadConfirmInstallTitle, "WAD installieren", "Install WAD") \
+    X(WadConfirmUninstallTitle, "Titel deinstallieren", "Uninstall Title") \
+    X(WadBtnInstall, "Installieren", "Install") \
+    X(WadBtnUninstall, "Deinstallieren", "Uninstall") \
+    X(WadWarnSysNand, "Achtung SysNAND: Nur mit BootMii-NAND-Backup fortfahren!", "SysNAND warning: Ensure you have a BootMii NAND backup!") \
+    X(WadWarnCios, "WARNUNG cIOS-Slot %u: Falsches cIOS (Wii/vWii) kann Probleme verursachen!", "WARNING cIOS slot %u: Wrong cIOS (Wii/vWii) may cause issues!") \
+    X(WadBlockedTitle, "WAD blockiert (Brick-Schutz)", "WAD Blocked (Brick Protection)") \
+    X(WadInstallOk, "Installiert: %s", "Installed: %s") \
+    X(WadUninstallOk, "Deinstalliert: %s", "Uninstalled: %s") \
+    X(WadBackupConfirmTitle, "NAND-Backup erstellen", "Create NAND Backup") \
+    X(WadBackupConfirmText, "Sichert alle NAND-Dateien nach %s (EmuNAND-kompatibel).\nFür Low-Level-Brick-Schutz bleibt BootMii zusätzlich empfohlen.", \
+      "Dumps all NAND files to %s (EmuNAND-compatible).\nBootMii is still recommended for low-level brick recovery.") \
+    X(WadBtnBackup, "Backup starten", "Start Backup") \
+    X(WadBackupOk, "NAND-Backup fertig: %u Dateien -> %s", "NAND backup done: %u files -> %s") \
+    X(WadActionFailed, "Fehlgeschlagen: %s", "Failed: %s")
 // clang-format on
 
 namespace nl::ui {

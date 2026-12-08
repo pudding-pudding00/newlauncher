@@ -87,6 +87,12 @@ enum class AppCommand : u8 {
     WiiloadDecline,   // M31: WiiloadScene declined incoming payload
     OpenTransfer,     // M32: open foreground File Transfer (FTP) scene
     CloseTransfer,    // M32: close TransferScene and stop FTP server
+    OpenWadManager,   // M35: open WAD Manager scene
+    WadRefresh,       // M35: target or mode changed in WadScene, reload items
+    WadActionInstall, // M35: user picked a .wad file to install
+    WadActionUninstall, // M35: user picked an installed title to uninstall
+    WadActionBackup,  // M35: user requested full ISFS NAND backup to SD/USB
+    WadConfirmAction, // M35: confirmation ChoiceDialog closed
 };
 const char* appCommandName(AppCommand c);
 

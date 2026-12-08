@@ -35,10 +35,14 @@ class FakeWii:
                 line = raw.decode().rstrip("\n")
                 verb = line.split(" ", 1)[0]
                 payload = b""
-                if verb == "PUT":
+                if verb in ("PUT", "WAD_PUT"):
                     payload = f.read(int(line.split(" ")[1]))
                 self.received.append((line, payload))
-                ok, info, data = self.replies.get(verb, (False, "unbekannt", b""))
+                rep = self.replies.get(verb, (False, "unbekannt", b""))
+                if isinstance(rep, list):
+                    ok, info, data = rep.pop(0) if len(rep) > 1 else rep[0]
+                else:
+                    ok, info, data = rep
                 head = f"{'OK' if ok else 'ERR'} {len(data)}" + (f" {info}" if info else "") + "\n"
                 conn.sendall(head.encode() + data)
 
@@ -144,6 +148,57 @@ class MainTest(unittest.TestCase):
         with mock.patch.dict("os.environ", {}, clear=True):
             with self.assertRaises(SystemExit):
                 main(["hello"])
+
+    def test_wad_install_uploads_local_and_polls_status(self):
+        wii = FakeWii({
+            "WAD_PUT": (True, "8", b""),
+            "WAD_INSTALL": (True, "started", b""),
+            "WAD_STATUS": [
+                (True, "", b"state\trunning\ndone\t4\ntotal\t8\nstage\tverify\nmessage\t\n"),
+                (True, "", b"state\tok\ndone\t8\ntotal\t8\nstage\tdone\nmessage\tTest Channel\n"),
+            ],
+        })
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                wad = Path(tmp) / "sample.wad"
+                wad.write_bytes(b"WADDATA!")
+                with mock.patch("wii_remote.time.sleep"):
+                    rc = main(["--host", "127.0.0.1", "--port", str(wii.port), "wad-install", "emunand", str(wad)])
+                self.assertEqual(rc, 0)
+            wii.thread.join(2)
+            self.assertEqual([r[0].split(" ")[0] for r in wii.received],
+                             ["WAD_PUT", "WAD_INSTALL", "WAD_STATUS", "WAD_STATUS"])
+            self.assertEqual(wii.received[0][1], b"WADDATA!")
+            self.assertEqual(wii.received[1][0], "WAD_INSTALL emunand sd:/wad/sample.wad")
+        finally:
+            wii.close()
+
+    def test_wad_uninstall_with_force_cios(self):
+        wii = FakeWii({
+            "WAD_UNINSTALL": (True, "started", b""),
+            "WAD_STATUS": (True, "", b"state\tok\nmessage\t00000001-000000f9\n"),
+        })
+        try:
+            rc = main(["--host", "127.0.0.1", "--port", str(wii.port),
+                       "wad-uninstall", "sysnand", "00000001000000f9", "--force-cios"])
+            self.assertEqual(rc, 0)
+            wii.thread.join(2)
+            self.assertEqual(wii.received[0][0], "WAD_UNINSTALL sysnand 00000001000000f9 FORCE_CIOS")
+        finally:
+            wii.close()
+
+    def test_nand_backup_polls_status(self):
+        wii = FakeWii({
+            "NAND_BACKUP": (True, "sd:/nand-backups/test", b""),
+            "WAD_STATUS": (True, "", b"state\tok\nmessage\tsd:/nand-backups/test\n"),
+        })
+        try:
+            rc = main(["--host", "127.0.0.1", "--port", str(wii.port), "nand-backup", "sd:/nand-backups/test"])
+            self.assertEqual(rc, 0)
+            wii.thread.join(2)
+            self.assertEqual(wii.received[0][0], "NAND_BACKUP sd:/nand-backups/test")
+        finally:
+            wii.close()
 
 
 if __name__ == "__main__":

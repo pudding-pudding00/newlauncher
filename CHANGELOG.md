@@ -5,6 +5,22 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-08
+
+### Added
+
+- **WAD Manager (EmuNAND & SysNAND):** in-app WAD Manager scene (Settings → WAD Manager, parental-PIN gated) supporting
+  channel/DLC installation and uninstallation on both EmuNAND (`shared1/content.map`, `title.tmd`, `.tik`, `uid.sys`)
+  and SysNAND (`ES_AddTicket`/`ES_AddTitle*` with AHBPROT ES Trucha patch and pre-install SHA-1 verification).
+- **Brick Protection:** hard-blocks System Menu, boot2, BC/MIOS, standard IOS (< 200), stub IOS, active IOS, system and
+  hidden channels, and enforces a 2 MiB SysNAND free-space safety margin. Non-stub cIOS slots (200–255) on SysNAND
+  require explicit extra confirmation (`FORCE_CIOS` / confirmation dialog).
+- **Full ISFS NAND Backup:** EmuNAND-compatible recursive backup of `nand:/` to `sd:/nand-backups/<timestamp>/` (or a
+  custom SD/USB folder) via WAD Manager (`2`) or remote control (`NAND_BACKUP`).
+- **Remote WAD & NAND Control:** new Settings toggle (`[network] remote = off|on`, port 4300), streaming `WAD_PUT`
+  uploads up to 64 MiB with CRC-32 verification, `WAD_FILES`, `WAD_INSPECT`, `WAD_TITLES`, `WAD_INSTALL`,
+  `WAD_UNINSTALL`, `WAD_STATUS`, and `NAND_BACKUP` commands in `tools/wii_remote.py`.
+
 ## [0.1.3] - 2026-12-08
 
 ### Fixed

@@ -6,8 +6,12 @@ namespace nl::platform {
 
 enum class IosPatchResult { Applied, Already, NotFound, NoAhbprot, Emulated };
 
-// Dolphin → Emulated (dort braucht es keinen Patch); AHBPROT an → NoAhbprot; Muster fehlt → NotFound.
+// Dolphin -> Emulated (no patch needed); AHBPROT on -> NoAhbprot; pattern missing -> NotFound.
 IosPatchResult applyIsfsPermissionPatch();
+
+// Patches IOS ES signature hash-check and ticket version check in MEM2 (requires AHBPROT off)
+// so fakesigned WADs install cleanly on SysNAND under stock IOS 58 (M35).
+IosPatchResult applyEsTruchaPatch();
 
 // Für den Marker NL_IOSPATCH: "applied", "already", "notfound", "noahbprot", "emulated".
 const char* iosPatchName(IosPatchResult r);

@@ -580,3 +580,21 @@ TEST_CASE("M29: Debug cloud_pair_token nur mit 32 Hex-Zeichen") {
         CHECK(configFromIni(IniDoc::parse(std::string("[debug]\ncloud_pair_token = ") + bad + "\n"))
                   .debugCloudPairToken.empty());
 }
+
+TEST_CASE("M35: [network] remote and [debug] wad_install roundtrip") {
+    CHECK_FALSE(configFromIni(IniDoc::parse("")).remoteEnabled);
+    CHECK(configFromIni(IniDoc::parse("[network]\nremote = on\n")).remoteEnabled);
+    CHECK_FALSE(configFromIni(IniDoc::parse("[network]\nremote = off\n")).remoteEnabled);
+    const Config bad = configFromIni(IniDoc::parse("[network]\nremote = maybe\n"));
+    CHECK_FALSE(bad.remoteEnabled);
+    CHECK_FALSE(bad.badKeys.empty());
+
+    Config c;
+    c.remoteEnabled = true;
+    const std::string text = configToIniText(c, "");
+    CHECK(text.find("remote = on") != std::string::npos);
+    CHECK(configFromIni(IniDoc::parse(text)).remoteEnabled);
+
+    const Config dbg = configFromIni(IniDoc::parse("[debug]\nwad_install = sd:/wad/test.wad\n"));
+    CHECK(dbg.debugWadInstall == "sd:/wad/test.wad");
+}

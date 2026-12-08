@@ -1,4 +1,4 @@
-commit=75c6059d5b7ad455c39842148e3790be766e5eee
-date=2026-11-28T07:21:44+00:00
+commit=aaf87261ce9439d9cf8e06b5a78619ab2bd86fa8
+date=2026-12-08T19:32:34+00:00
 source=https://github.com/pudding-pudding00/libwiitls.git
 removed=tests,bench,examples,docs,tools/hwtest.py,build-*

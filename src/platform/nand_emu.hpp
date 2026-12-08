@@ -23,4 +23,7 @@ void disableNandEmu();
 // Identifiziert einen Kanal im aktiven EmuNAND über TMD, Ticket und Zertifikate (ES_Identify).
 bool identifyEmuChannel(u64 titleId, std::span<const u8> fallbackCerts);
 
+// Identify a SysNAND channel (e.g. VC inject) via ISFS + ES_Identify after reloading d2x cIOS.
+bool identifySysChannel(u64 titleId);
+
 }  // namespace nl::platform

@@ -63,7 +63,7 @@ Result<LaunchPlan> prepareWiiBoot(const WiiBootPlan& plan, std::string_view titl
         cfg.GameBootType = TYPE_WII_DISC;
         cfg.BootType = TYPE_CHANNEL;
         cfg.title = plan.channelTitleId;
-        cfg.use_dol = 0;
+        cfg.use_dol = plan.useMainDol ? 1 : 0;
     } else {
         cfg.fragments = nullptr;
         cfg.wbfsDevice = 0;
@@ -152,6 +152,10 @@ void bootWiiGame(const LaunchPlan& booter, const WiiBootPlan& plan) {
         }
         if (plan.source == WiiBootSource::Channel && !platform::identifyEmuChannel(plan.channelTitleId, fallbackCerts)) {
             platform::disableNandEmu();
+            SYS_ResetSystem(SYS_RETURNTOMENU, 0, 0);
+        }
+    } else if (plan.source == WiiBootSource::Channel) {
+        if (!platform::identifySysChannel(plan.channelTitleId)) {
             SYS_ResetSystem(SYS_RETURNTOMENU, 0, 0);
         }
     }

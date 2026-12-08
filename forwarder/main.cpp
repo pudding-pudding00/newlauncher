@@ -11,6 +11,9 @@
 #include <gccore.h>
 #include <ogc/machine/processor.h>
 #include <ogc/system.h>
+#include <ogc/usb.h>
+#include <ogc/usbstorage.h>
+#include <sdcard/wiisd_io.h>
 #include <unistd.h>
 
 #include "app_booter_bin.h"
@@ -54,13 +57,54 @@ int main() {
         SYS_SetArena2Hi(at(nl::kDolBufferAddr));
     }
 
-    fatInitDefault();
+    bool sdMounted = false;
+    bool usbMounted = false;
+    bool usbTouched = false;
+
+    auto cleanupStorage = [&]() {
+        if (usbMounted) {
+            fatUnmount("usb");
+            usbMounted = false;
+        }
+        if (usbTouched) {
+            // Release USB storage and IOS host drivers (/dev/usb/ven, hid) before chainloading without an IOS reload,
+            // otherwise the launched boot.dol cannot open USB storage (same as platform/storage.cpp M20).
+            __io_usbstorage.shutdown();
+            USB_Deinitialize();
+            usbTouched = false;
+        }
+        if (sdMounted) {
+            fatUnmount("sd");
+            __io_wiisd.shutdown();
+            sdMounted = false;
+        }
+    };
 
     std::string chosenPath;
     nl::u32 dolSize = 0;
     const auto candidates = nl::forwarderCandidates();
-    for (int attempt = 0; attempt < 5 && chosenPath.empty(); ++attempt) {
+
+    // Try SD first so SD-booted setups never touch USB in IOS at all.
+    sdMounted = fatMountSimple("sd", &__io_wiisd);
+    if (sdMounted) {
         for (const auto& p : candidates) {
+            if (p.starts_with("sd:") && tryLoadDol(p, dolSize)) {
+                chosenPath = p;
+                break;
+            }
+        }
+    }
+
+    // Fallback: retry SD (if not mounted yet) and mount USB only when SD had no valid boot.dol.
+    for (int attempt = 0; attempt < 5 && chosenPath.empty(); ++attempt) {
+        if (!sdMounted) sdMounted = fatMountSimple("sd", &__io_wiisd);
+        if (!usbMounted) {
+            usbTouched = true;
+            usbMounted = fatMountSimple("usb", &__io_usbstorage);
+        }
+        for (const auto& p : candidates) {
+            if (p.starts_with("sd:") && !sdMounted) continue;
+            if (p.starts_with("usb:") && !usbMounted) continue;
             if (tryLoadDol(p, dolSize)) {
                 chosenPath = p;
                 break;
@@ -70,6 +114,7 @@ int main() {
     }
 
     if (chosenPath.empty()) {
+        cleanupStorage();
         SYS_Report("NL_FWD missing\n");
         VIDEO_Init();
         GXRModeObj* rmode = VIDEO_GetPreferredMode(nullptr);
@@ -94,12 +139,12 @@ int main() {
     const auto args = nl::forwarderArgv(chosenPath);
     auto argvBlk = nl::packArgvBlock(args, nl::kArgsAddr);
     if (!argvBlk.isOk()) {
+        cleanupStorage();
         SYS_Report("NL_FWD argv_fail\n");
         return 1;
     }
 
-    fatUnmount("sd");
-    fatUnmount("usb");
+    cleanupStorage();
 
     auto* head = static_cast<nl::u32*>(at(nl::kArgsAddr - 0x10));
     head[0] = nl::kDolBufferAddr;

@@ -54,12 +54,24 @@ TEST_CASE("needsPriiloaderMigration and migratePriiloaderToForwarder detect stal
     CHECK_FALSE(needsPriiloaderMigration(staleFs, fwd));
     CHECK(migratePriiloaderToForwarder(staleFs, fwd, &err) == PriiloaderMigrateOutcome::AlreadyForwarder);
 
-    // A different/older forwarder containing split literals must not be mistaken for a stale Rivo DOL.
-    const std::vector<u8> oldFwd{'N', 'L', '_', '\0', 'R', 'E', 'A', 'D', 'Y', '\0', 'S', 'C', 'E', 'N', 'E'};
-    test::MemFileSystem oldFwdFs;
-    oldFwdFs.addFile(std::string(kPriiloaderMainBin), oldFwd);
-    CHECK_FALSE(needsPriiloaderMigration(oldFwdFs, fwd));
-    CHECK(migratePriiloaderToForwarder(oldFwdFs, fwd, &err) == PriiloaderMigrateOutcome::OtherApp);
+    // A binary containing only split literals must not be mistaken for a stale Rivo DOL or forwarder.
+    const std::vector<u8> splitLit{'N', 'L', '_', '\0', 'R', 'E', 'A', 'D', 'Y', '\0', 'S', 'C', 'E', 'N', 'E', '\0',
+                                   'F', 'W', 'D', '\0', 'r', 'i', 'v', 'o', ' ', '\0', 'f', 'o', 'r', 'w', 'a', 'r', 'd', 'e', 'r'};
+    test::MemFileSystem splitLitFs;
+    splitLitFs.addFile(std::string(kPriiloaderMainBin), splitLit);
+    CHECK_FALSE(needsPriiloaderMigration(splitLitFs, fwd));
+    CHECK(migratePriiloaderToForwarder(splitLitFs, fwd, &err) == PriiloaderMigrateOutcome::OtherApp);
+
+    // An older Rivo forwarder (different bytes, carrying its real markers) must be upgraded to the new forwarder.
+    const std::string oldFwdStr = "xx NL_FWD missing yy rivo forwarder (UNLA) zz";
+    const std::vector<u8> oldRivoFwd(oldFwdStr.begin(), oldFwdStr.end());
+    test::MemFileSystem oldRivoFwdFs;
+    oldRivoFwdFs.addFile(std::string(kPriiloaderMainBin), oldRivoFwd);
+    CHECK(needsPriiloaderMigration(oldRivoFwdFs, fwd));
+    CHECK(migratePriiloaderToForwarder(oldRivoFwdFs, fwd, &err) == PriiloaderMigrateOutcome::Migrated);
+    CHECK(err.empty());
+    CHECK_FALSE(needsPriiloaderMigration(oldRivoFwdFs, fwd));
+    CHECK(migratePriiloaderToForwarder(oldRivoFwdFs, fwd, &err) == PriiloaderMigrateOutcome::AlreadyForwarder);
 
     struct ReadOnlyFs final : FileSystem {
         test::MemFileSystem inner;

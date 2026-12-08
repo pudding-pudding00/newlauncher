@@ -172,17 +172,27 @@ TEST_CASE_FIXTURE(Fixture, "Settings: PrevConsole/NextConsole page-scroll and po
     press(Action::PrevConsole);
     CHECK(s.focus() == 0);
 
-    // Hover near bottom edge of list to trigger pointer edge-scrolling.
+    // Hover slightly below the bottom of the list (lenient overshoot) to trigger pointer edge-scrolling.
     const gfx::Rect bottomRow = s.rowRect(ctx, SettingsScene::kVisibleRows - 1);
     InputFrame pf;
     pf.pointerValid = true;
     pf.pointerX = bottomRow.x + bottomRow.w / 2;
-    pf.pointerY = bottomRow.y + bottomRow.h - 4.0f;
+    pf.pointerY = bottomRow.y + bottomRow.h + 20.0f;
     for (int i = 0; i < 20; ++i) {
         SceneRequests r;
         s.update(ctx, pf, 16.0f, r);
     }
-    CHECK(s.scroll() > 0);
+    const int scrolledDown = s.scroll();
+    CHECK(scrolledDown > 0);
+
+    // Hover slightly above the top of the list (lenient overshoot) to scroll back up.
+    const gfx::Rect topRow = s.rowRect(ctx, scrolledDown);
+    pf.pointerY = topRow.y - 24.0f;
+    for (int i = 0; i < 40; ++i) {
+        SceneRequests r;
+        s.update(ctx, pf, 16.0f, r);
+    }
+    CHECK(s.scroll() < scrolledDown);
 }
 
 TEST_CASE_FIXTURE(Fixture, "A auf Cloud-Spielstände öffnet das Cloud-Menü (M27)") {

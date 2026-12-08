@@ -24,6 +24,7 @@ constexpr float kToastMs = 2000.0f;
 constexpr float kAnimMs = 200.0f;
 constexpr float kCoverInset = 2.0f;  // M24
 constexpr float kEdgeScrollPx = 56.0f, kEdgeRowMs = 250.0f;  // Pointer edge-scroll strip and max speed at edge
+constexpr float kEdgeOvershootTop = 26.0f, kEdgeOvershootBottom = 32.0f;  // Lenient scroll beyond grid edges
 constexpr int kTitleLines = 3;
 
 bool contains(Rect r, float x, float y) { return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h; }
@@ -473,6 +474,21 @@ void MainScene::handlePointer(const UiContext& ctx, const InputFrame& in, float 
     if (in.pointerMoved) {
         if (pointerOnTile_ && y >= viewBottom) grid_.setFocus(-1, false);
         pointerOnTile_ = false;
+    }
+    // Lenient edge-scroll when drifting slightly above or below the grid (without hovering interactive buttons/pills).
+    if (hover_ == Hover::None || hover_ == Hover::InfoBar) {
+        const float top = grid_.viewTop(), bottom = viewBottom;
+        float depth = 0.0f;
+        if (y < top && y >= top - kEdgeOvershootTop) {
+            depth = -1.0f;
+        } else if (y >= bottom && y <= bottom + kEdgeOvershootBottom) {
+            depth = 1.0f;
+        }
+        if (depth != 0.0f) {
+            const float before = grid_.targetScroll();
+            grid_.scrollBy(depth * grid_.rowPitch() / kEdgeRowMs * dtMs);
+            if (grid_.targetScroll() != before) scroll_.snap(grid_.targetScroll());
+        }
     }
 }
 

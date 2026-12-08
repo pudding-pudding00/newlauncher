@@ -881,6 +881,21 @@ TEST_CASE_FIXTURE(Fixture, "Zeiger-Randscrollen endet an der letzten Reihe (M23)
     CHECK(last.y + last.h >= bottom - 20.0f);  // die letzte Reihe ist ganz zu sehen, nicht weiter
 }
 
+TEST_CASE_FIXTURE(Fixture, "MainScene: lenient edge-scroll works slightly past grid top/bottom") {
+    ctx.width = 854;
+    const ManyGames many(60);
+    MainScene s(many.library());
+    step(s, InputFrame{});
+    const float top = s.grid().viewTop(), bottom = top + s.grid().viewHeight();
+    // Hover 16px below grid bottom (in non-button area of info bar) -> scrolls down.
+    for (int i = 0; i < 15; ++i) step(s, pointer(400, bottom + 16.0f, i == 0), 16);
+    const float downScroll = s.grid().targetScroll();
+    CHECK(downScroll > 0.0f);
+    // Hover slightly above grid top (below top-bar pills) -> scrolls back up.
+    for (int i = 0; i < 30; ++i) step(s, pointer(400, top - 4.0f, i == 0), 16);
+    CHECK(s.grid().targetScroll() < downScroll);
+}
+
 TEST_CASE_FIXTURE(Fixture, "Favoriten gemischt: Kachel im Cover-Format, Reihe so hoch wie die hÃ¶chste (M24)") {
     ctx.width = 854;
     const MixedGames mixed;

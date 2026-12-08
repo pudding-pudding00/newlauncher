@@ -232,7 +232,7 @@ TEST_CASE("GridModel: Reihenhöhe = höchste Kachel, kürzere vertikal zentriert
     CHECK(b.h == doctest::Approx(90));
     CHECK(b.y + b.h / 2 == doctest::Approx(a.y + a.h / 2));
     CHECK(c.y == doctest::Approx(a.y + 179 + 4));
-    CHECK(a.y == doctest::Approx(48 + 4));  // kGridTopPad 4
+    CHECK(a.y == doctest::Approx(48 + 10));  // kGridTopPad 10
 }
 
 TEST_CASE("GridModel: hitTest in der Lücke über einer kurzen Kachel trifft nichts (M24)") {
@@ -250,7 +250,7 @@ TEST_CASE("GridModel: maxScroll aus der Summe der Reihenhöhen, Fokus macht hohe
         for (int col = 0; col < 6; ++col) h.push_back(row % 2 == 0 ? 90.0f : 179.0f);
     const float view = 480 - 48 - 60;
     GridModel g = mixed(h, view);
-    const float content = 4 + 3 * 90 + 2 * 179 + 4 * 4 + 4;
+    const float content = 10 + 3 * 90 + 2 * 179 + 4 * 4 + 10;
     CHECK(g.maxScroll() == doctest::Approx(content - view));
     g.setFocus(19);  // Reihe 3 (hoch)
     const gfx::Rect r = g.tileRect(19, g.targetScroll());

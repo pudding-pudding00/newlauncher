@@ -5,6 +5,18 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-08
+
+### Changed
+
+- Added extra screen-edge breathing room around the top console filter pills, top cover row, bottom HOME/Settings
+  orbs, and settings/options headers so buttons sit cleanly free of borders and TV overscan.
+
+### Fixed
+
+- Return stub (`stub.c`): drain pending IPC replies on entry and run USB host shutdown and descriptor cleanup
+  best-effort (`ipc_try`) so d2x cIOS timeouts do not abort returning from Wii games.
+
 ## [0.1.1] - 2026-12-08
 
 ### Changed

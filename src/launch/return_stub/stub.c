@@ -198,15 +198,17 @@ static void stage(u32 n) {
 }
 
 // USB-Host-Treiber der IOS freigeben wie libogc USB_Deinitialize (ioctl 2 = USBV5 SHUTDOWN, dann close).
-// Kein libogc-Abschaltpfad tut das: Ohne findet das nächste Programm kein USB-Laufwerk. Fehler (Gerät fehlt,
-// schon frei) sind normal.
+// Best-effort via ipc_try: under d2x cIOS (returning from a Wii game) USBV5 may not reply or isn't needed
+// because newlauncher --from-game reloads IOS 58. Never abort the stub on cleanup failure.
 static void usbHostShutdown(const char* path) {
+    int fd = -1;
     req(IOS_OPEN, 0, PHYS((u32)path), 0, 0, 0, 0);
-    const int fd = ipc();
-    if (fd < 0) return;
+    if (!ipc_try(&fd) || fd < 0) return;
+    int r = 0;
     req(IOS_IOCTL, (u32)fd, 2u, 0, 0, 0, 0);
-    (void)ipc();
-    (void)ios_close((u32)fd);
+    (void)ipc_try(&r);
+    req(IOS_CLOSE, (u32)fd, 0, 0, 0, 0, 0);
+    (void)ipc_try(&r);
 }
 
 static void usbHostsShutdown(void) {
@@ -214,6 +216,23 @@ static void usbHostsShutdown(void) {
     static const char hid[] = "/dev/usb/hid";
     usbHostShutdown(ven);
     usbHostShutdown(hid);
+}
+
+static void drainIpc(void) {
+    for (int i = 0; i < 16; ++i) {
+        const u32 c = IPC_PPCCTRL;
+        if (!(c & (CTRL_Y1 | CTRL_Y2))) break;
+        if (c & CTRL_Y2) {
+            ctrl(CTRL_Y2);
+            HW_PPCIRQFLAG = 0x40000000u;
+        }
+        if (c & CTRL_Y1) {
+            (void)IPC_ARMMSG;
+            ctrl(CTRL_Y1);
+            HW_PPCIRQFLAG = 0x40000000u;
+            ctrl(CTRL_X2);
+        }
+    }
 }
 
 void stub_main(void) {
@@ -225,12 +244,15 @@ void stub_main(void) {
     const u32 argvSize = nlrs_be32(p + 0x10);
     const unsigned char* ext = nlrs_extents(p);
 
-    // Offene Deskriptoren des beendeten Programms schließen (Fehler bei unbenutzten sind normal). Die
-    // USB-Host-Treiber davor und danach freigeben: ob die IOS dafür einen zweiten Handle zulässt, solange der
-    // alte offen ist, ist nicht belegt.
+    // Offene Deskriptoren des beendeten Programms schließen (Fehler bei unbenutzten sind normal).
     stage(2);
+    drainIpc();
     usbHostsShutdown();
-    for (u32 fd = 0; fd < 32; ++fd) (void)ios_close(fd);
+    for (u32 fd = 0; fd < 32; ++fd) {
+        int r = 0;
+        req(IOS_CLOSE, fd, 0, 0, 0, 0, 0);
+        (void)ipc_try(&r);
+    }
     usbHostsShutdown();
 
     stage(3);

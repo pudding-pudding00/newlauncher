@@ -149,7 +149,7 @@ TEST_CASE_FIXTURE(Fixture, "A auf Einrichtung öffnet den Assistenten (M13)") {
 
 TEST_CASE_FIXTURE(Fixture, "Karte passt in 480 Zeilen, die Liste scrollt mit dem Fokus (M27)") {
     ctx.height = 480.0f;
-    constexpr int kVisible = 27;
+    constexpr int kVisible = 26;
     REQUIRE(SettingsScene::kCount > kVisible);
     const gfx::Rect first = s.rowRect(ctx, 0);
     const gfx::Rect lastVisible = s.rowRect(ctx, kVisible - 1);

@@ -10,7 +10,7 @@
 namespace nl::ui {
 
 namespace {
-constexpr float kGridTopPad = 4.0f;  // M24: Luft über und unter dem Raster
+constexpr float kGridTopPad = 10.0f;  // M24: Luft über und unter dem Raster
 
 int clampi(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
 

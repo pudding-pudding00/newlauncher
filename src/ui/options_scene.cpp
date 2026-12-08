@@ -14,7 +14,7 @@ using gfx::FontSize;
 using gfx::FontWeight;
 using gfx::Rect;
 
-constexpr float kCardMaxW = 520.0f, kPad = 16.0f, kTitleH = 32.0f, kRowH = 22.0f, kHelpH = 24.0f;  // 17 Zeilen in 480
+constexpr float kCardMaxW = 520.0f, kPad = 16.0f, kTitleH = 36.0f, kRowH = 22.0f, kHelpH = 24.0f;
 
 bool contains(Rect r, float x, float y) { return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h; }
 

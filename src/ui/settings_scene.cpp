@@ -14,8 +14,8 @@ using gfx::FontSize;
 using gfx::FontWeight;
 using gfx::Rect;
 
-constexpr float kCardMaxW = 480.0f, kPad = 16.0f, kPadY = 4.0f, kTitleH = 22.0f, kRowH = 16.0f, kHelpH = 18.0f;  // 27 Zeilen in 480 (M24)
-constexpr int kVisibleRows = 27;  // M27: mehr Zeilen → die Liste scrollt mit dem Fokus
+constexpr float kCardMaxW = 480.0f, kPad = 16.0f, kPadY = 4.0f, kTitleH = 30.0f, kRowH = 16.0f, kHelpH = 18.0f;
+constexpr int kVisibleRows = 26;  // M27: mehr Zeilen → die Liste scrollt mit dem Fokus
 
 const Str kLabels[SettingsScene::kCount] = {
     Str::Language, Str::Appearance, Str::DarkFrom,      Str::DarkTo, Str::ThemePack,  Str::Music,       Str::Volume,

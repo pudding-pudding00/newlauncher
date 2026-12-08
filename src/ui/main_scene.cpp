@@ -15,9 +15,10 @@ using gfx::FontSize;
 using gfx::FontWeight;
 using gfx::Rect;
 
-constexpr float kBarPadX = 16.0f;
-constexpr float kPillH = 32.0f, kPillY = 8.0f, kMinBarGap = 6.0f;
-constexpr float kButtonR = 22.0f;
+constexpr float kBarPadX = 24.0f;
+constexpr float kPillH = 28.0f, kPillY = 14.0f, kMinBarGap = 6.0f;
+constexpr float kButtonR = 20.0f;
+constexpr float kBottomBarShiftY = 4.0f;
 constexpr float kFocusScale = 0.08f;
 constexpr float kToastMs = 2000.0f;
 constexpr float kAnimMs = 200.0f;
@@ -339,12 +340,12 @@ const char* MainScene::infoTitle() const {
 const char* MainScene::infoLineText() const { return toastMs_ > 0.0f ? toastBuf_ : infoBuf_; }
 
 Rect MainScene::homeRect(const UiContext& ctx) const {
-    return Rect{kBarPadX, ctx.height - infoBarH(ctx) / 2 - kButtonR, 2 * kButtonR, 2 * kButtonR};
+    return Rect{kBarPadX, ctx.height - infoBarH(ctx) / 2 - kButtonR - kBottomBarShiftY, 2 * kButtonR, 2 * kButtonR};
 }
 
 Rect MainScene::gearRect(const UiContext& ctx) const {
-    return Rect{ctx.width - kBarPadX - 2 * kButtonR, ctx.height - infoBarH(ctx) / 2 - kButtonR, 2 * kButtonR,
-                2 * kButtonR};
+    return Rect{ctx.width - kBarPadX - 2 * kButtonR, ctx.height - infoBarH(ctx) / 2 - kButtonR - kBottomBarShiftY,
+                2 * kButtonR, 2 * kButtonR};
 }
 
 Rect MainScene::wifiRect(const UiContext& ctx) const {
@@ -354,7 +355,7 @@ Rect MainScene::wifiRect(const UiContext& ctx) const {
     const float clockW = gfx::measureText(clock, clockBuf_[0] != '\0' ? clockBuf_ : "00:00");
     const float clockX = gear.x - 12.0f - clockW;
     constexpr float kWifiW = 42.0f, kWifiH = 44.0f;
-    return Rect{clockX - 12.0f - kWifiW, top + (barH - kWifiH) / 2.0f, kWifiW, kWifiH};
+    return Rect{clockX - 12.0f - kWifiW, top + (barH - kWifiH) / 2.0f - kBottomBarShiftY, kWifiW, kWifiH};
 }
 
 Rect MainScene::barRect(int index) const {
@@ -686,14 +687,14 @@ void MainScene::drawTopBar(const UiContext& ctx, gfx::DrawList& dl) const {
             gfx::wiiButton(dl, s, r, kPillH / 2, t.accentSoft, t.barBorder, false, t.accent);
             text = t.accentSoftText;
         }
-        gfx::drawText(dl, pill, r.x + 12, r.y + 16 + (pill.ascent - pill.descent) / 2, barLabelText(i), text);
+        gfx::drawText(dl, pill, r.x + 12, r.y + kPillH / 2 + (pill.ascent - pill.descent) / 2, barLabelText(i), text);
     }
 }
 
 void MainScene::drawInfoBar(const UiContext& ctx, gfx::DrawList& dl) const {
     const Theme& t = *ctx.theme;
     const gfx::AtlasShapes& s = *ctx.shapes;
-    const float barH = infoBarH(ctx), top = ctx.height - barH, mid = top + barH / 2;
+    const float barH = infoBarH(ctx), top = ctx.height - barH, mid = top + barH / 2 - kBottomBarShiftY;
     gfx::wiiBar(dl, s, Rect{0, top, ctx.width, barH}, t.bar, t.barBorder, t.accent, false);
 
     const Rect home = homeRect(ctx), gear = gearRect(ctx);

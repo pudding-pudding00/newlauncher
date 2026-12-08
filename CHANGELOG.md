@@ -5,6 +5,14 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-08
+
+### Fixed
+
+- WAD parser (`wad.cpp`): treat any ticket `common_key_index` (`0x1F1`) other than `1` (Korean) as standard Common Key
+  `0`, matching real Wii IOS ES behavior so fakesigned VC injects/randomizer WADs (which brute-force `0x1F1`) inspect
+  and install cleanly.
+
 ## [0.2.0] - 2026-12-08
 
 ### Added

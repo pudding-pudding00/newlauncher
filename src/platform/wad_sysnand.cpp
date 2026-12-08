@@ -123,7 +123,6 @@ bool isStubInstalledIos(u64 titleId) {
 }  // namespace
 
 std::optional<AesBlock> esDecryptWadTitleKey(const WiiTicketKey& k) {
-    if (k.index > 1u) return std::nullopt;
     AlignedBuf ivBuf = alignedAlloc(16);
     AlignedBuf inBuf = alignedAlloc(32);
     AlignedBuf outBuf = alignedAlloc(32);

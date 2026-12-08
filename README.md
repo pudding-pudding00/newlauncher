@@ -42,8 +42,7 @@ Hardware acceptance for the newer features is still in progress; see [docs/STATU
 
 Stable versions (`vX.Y.Z`) are published on the
 [Releases page](https://github.com/pudding-pudding00/rivo/releases), and the newest one is what the launcher's
-self-update offers. Every merge into `main` also publishes a development build there as a pre-release (`dev-X.Y.N`).
-Unzip a release's ZIP to the SD
+self-update offers. Unzip a release's ZIP to the SD
 card, or load its `.dol` with wiiload. To build it yourself and copy it to the SD card (`E:` stands for the card's
 drive):
 

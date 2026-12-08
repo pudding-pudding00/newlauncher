@@ -226,15 +226,23 @@ Result<WadSummary> installWadToSysNand(FileSystem& fs, std::string_view wadPath,
     if (decision.verdict == WadSafetyVerdict::WarnCios && !confirmCios)
         return Result<WadSummary>::err(Error{ErrorCode::Unsupported, "cios_confirmation_required"});
 
-    // Pre-verify every content SHA-1 before touching SysNAND.
-    std::string channelName;
-    if (auto vr = verifyWadContents(fs, wadPath, wad, esDecryptWadTitleKey, lang, &channelName, progress); !vr.isOk())
-        return Result<WadSummary>::err(vr.error());
-    wad.displayName = std::move(channelName);
-
     // Apply ES Trucha patch when running under stock IOS with AHBPROT off (no-op on Dolphin / cIOS).
     const IosPatchResult patchRes = applyEsTruchaPatch();
     log::line("NL_WAD_ESPATCH %s", iosPatchName(patchRes));
+
+    // Pre-verify content SHA-1 on PPC when ES_Decrypt is permitted (e.g. cIOS/Dolphin); under stock IOS 58
+    // ES_Decrypt(ES_KEY_COMMON) is restricted, in which case IOS itself decrypts and verifies SHA-1 during
+    // ES_AddContentData / ES_AddContentFinish before ES_AddTitleFinish commits.
+    if (esDecryptWadTitleKey(wad.ticketKey).has_value()) {
+        std::string channelName;
+        if (auto vr = verifyWadContents(fs, wadPath, wad, esDecryptWadTitleKey, lang, &channelName, progress);
+            !vr.isOk()) {
+            return Result<WadSummary>::err(vr.error());
+        }
+        wad.displayName = std::move(channelName);
+    } else {
+        log::line("NL_WAD_PREVERIFY skipped_es_decrypt");
+    }
 
     // Read certs, optional CRL, ticket, and TMD into 32-byte aligned buffers for IOS IPC.
     AlignedBuf certs = alignedAlloc(wad.header.certsSize);

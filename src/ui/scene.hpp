@@ -96,6 +96,7 @@ enum class AppCommand : u8 {
     WadConfirmAction, // M35: confirmation ChoiceDialog closed
     OpenHomebrew,     // built-in Homebrew Apps launcher overlay
     LaunchHomebrew,   // launch selected app from HomebrewScene
+    ConfirmPriiloaderMigrate,  // startup ChoiceDialog: 0 = migrate Priiloader main.bin to forwarder
 };
 const char* appCommandName(AppCommand c);
 

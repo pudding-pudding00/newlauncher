@@ -46,6 +46,7 @@ const char* appCommandName(AppCommand c) {
         case AppCommand::WadConfirmAction: return "wad_confirm_action";
         case AppCommand::OpenHomebrew: return "open_homebrew";
         case AppCommand::LaunchHomebrew: return "launch_homebrew";
+        case AppCommand::ConfirmPriiloaderMigrate: return "confirm_priiloader_migrate";
         case AppCommand::SettingsChanged: return "settings_changed";
         case AppCommand::SaveSettings: return "save_settings";
         case AppCommand::Rescan: return "rescan";

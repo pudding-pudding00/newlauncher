@@ -13,6 +13,7 @@ namespace nl::ui {
 class SettingsScene final : public Scene {
 public:
     static constexpr int kCount = static_cast<int>(SettingRow::Count);
+    static constexpr int kVisibleRows = 12;
 
     // Beim Start aufrufen: die Quellen der Live-Config gelten als die laufenden (Hinweis „nach Neustart“).
     void setConfig(Config* live) {
@@ -46,7 +47,9 @@ private:
     AppCommand pendingAction_ = AppCommand::None;  // Aktion nach SaveSettings im nächsten Frame
     Console pendingConsole_ = Console::Wii;        // OpenOptions: Wii- oder GameCube-Spiele
     int focus_ = 0;
-    int scroll_ = 0;  // M27: erste sichtbare Zeile
+    int scroll_ = 0;  // first visible row
+    SmoothValue scrollAnim_{55.0f};
+    float edgeScrollMs_ = 0.0f;
     bool holding_ = false;  // M24: A wird auf „Cover-Cache löschen“ gehalten
     float holdMs_ = 0.0f;
     bool keysSincePointerMove_ = false;

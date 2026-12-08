@@ -9,7 +9,7 @@
 namespace nl {
 
 std::string coverStem(const Game& game);
-std::string coverSrcPath(std::string_view libRoot, std::string_view stem);  // <lib>/newlauncher/covers_src/<stem>.png
-std::string coverTexPath(std::string_view libRoot, std::string_view stem);  // <lib>/newlauncher/cache/covers/<stem>.tex
+std::string coverSrcPath(std::string_view libRoot, std::string_view stem);  // <lib>/rivo/covers_src/<stem>.png
+std::string coverTexPath(std::string_view libRoot, std::string_view stem);  // <lib>/rivo/cache/covers/<stem>.tex
 
 }  // namespace nl

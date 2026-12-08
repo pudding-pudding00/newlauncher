@@ -60,11 +60,11 @@ class CatalogTest(unittest.TestCase):
 class InstalledIniTest(unittest.TestCase):
     def test_format_matches_cpp_and_round_trips(self):
         text = format_installed_emus({"vbagx": (5, "2.0"), "fceugx": (1793664000, "4.0.4")})
-        self.assertEqual(text, "; von newlauncher geschrieben (Spec 6.9)\n"
+        self.assertEqual(text, "; von rivo geschrieben (Spec 6.9)\n"
                                "[fceugx]\ntimestamp = 1793664000\nversion = 4.0.4\n"
                                "[vbagx]\ntimestamp = 5\nversion = 2.0\n")
         src = (REPO / "src/core/emu_catalog.cpp").read_text(encoding="utf-8")
-        self.assertIn('"; von newlauncher geschrieben (Spec 6.9)\\n"', src)
+        self.assertIn('"; von rivo geschrieben (Spec 6.9)\\n"', src)
         self.assertEqual(parse_installed_emus(text), {"vbagx": (5, "2.0"), "fceugx": (1793664000, "4.0.4")})
 
     def test_parse_skips_unknown_and_broken(self):
@@ -110,8 +110,8 @@ class InstallEmulatorTest(unittest.TestCase):
         (self.sd / "apps/fceugx/boot.dol").write_bytes(b"alt")
         (self.sd / "fceugx").mkdir()
         (self.sd / "fceugx/settings.xml").write_bytes(b"meine")
-        (self.sd / "newlauncher").mkdir()
-        (self.sd / "newlauncher/emulators_installed.ini").write_text(
+        (self.sd / "rivo").mkdir()
+        (self.sd / "rivo/emulators_installed.ini").write_text(
             format_installed_emus({"vbagx": (5, "2.0")}), encoding="utf-8")
         z = self._zip({"apps/fceugx/boot.dol": b"neu", "apps/fceugx/meta.xml": b"<app/>",
                        "fceugx/settings.xml": b"standard", "fceugx/roms/": b""})
@@ -119,10 +119,10 @@ class InstallEmulatorTest(unittest.TestCase):
         self.assertEqual((self.sd / "apps/fceugx/boot.dol").read_bytes(), b"neu")
         self.assertEqual((self.sd / "fceugx/settings.xml").read_bytes(), b"meine")
         self.assertEqual((self.sd / "apps/fceugx/meta.xml").read_bytes(), b"<app/>")
-        ini = (self.sd / "newlauncher/emulators_installed.ini").read_text(encoding="utf-8")
+        ini = (self.sd / "rivo/emulators_installed.ini").read_text(encoding="utf-8")
         self.assertEqual(parse_installed_emus(ini), {"vbagx": (5, "2.0"), "fceugx": (1793664000, "4.0.4")})
         self.assertEqual(self._files(), {"apps/fceugx/boot.dol", "apps/fceugx/meta.xml", "fceugx/settings.xml",
-                                         "newlauncher/emulators_installed.ini"})
+                                         "rivo/emulators_installed.ini"})
 
     def test_unsafe_path_writes_nothing(self):
         for bad in ("../evil.dol", "/abs.dol", "apps\\x.dol", "a/./b", "c:/x"):

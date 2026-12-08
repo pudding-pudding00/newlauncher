@@ -1,4 +1,4 @@
-"""Lizenzhinweise fürs Release (Spec v2 3.4): LICENSE.txt und THIRD_PARTY.txt unter apps/newlauncher/."""
+"""Lizenzhinweise fürs Release (Spec v2 3.4): LICENSE.txt und THIRD_PARTY.txt unter apps/rivo/."""
 
 from __future__ import annotations
 

@@ -111,7 +111,7 @@ std::map<std::string, InstalledEmu> parseInstalledEmus(std::string_view text) {
 }
 
 std::string formatInstalledEmus(const std::map<std::string, InstalledEmu>& m) {
-    std::string out = "; von newlauncher geschrieben (Spec 6.9)\n";
+    std::string out = "; von rivo geschrieben (Spec 6.9)\n";
     for (const auto& [name, inst] : m) {
         out += "[" + name + "]\n";
         out += "timestamp = " + std::to_string(inst.timestamp) + "\n";

@@ -64,10 +64,11 @@ enum class AppCommand : u8 {
     PinEntered,       // PinScene: vier Ziffern bestätigt, PinScene::pinText()
     ReadDisc,         // HOME-Menü (M19): Laufwerk im Hintergrund lesen
     SelfUpdate,       // Einstellungen (M20): Update aus dem GitHub-Release suchen und installieren
-    RestartSelf,      // Einstellungen (M20): newlauncher von der SD neu laden
+    RestartSelf,      // Einstellungen (M20): rivo von der SD neu laden
     ToggleSort,       // A–Z-Leiste (M24): Sortierung Titel ↔ Jahr umschalten und speichern
     OpenSaves,        // Details (M26): Spielstand-Szene öffnen, game gesetzt
     BackupSave,       // Saves-Szene: jetzigen Spielstand sichern
+    BackupAllSaves,   // Settings: back up all changed saves in the background
     RestoreSave,      // Saves-Szene: SavesScene::selectedBackup() zurückspielen (main fragt vorher nach)
     DeleteBackup,     // Saves-Szene: SavesScene::selectedBackup() löschen
     ConfirmRestore,   // ChoiceDialog der Rückfrage geschlossen: picked() == 0 heißt zurückspielen

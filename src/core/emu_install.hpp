@@ -1,5 +1,5 @@
 #pragma once
-// Emulator-Installation (Spec 6.9, Schritte 1–5): Platz prüfen, ZIP in die Zwischenablage sd:/newlauncher/tmp
+// Emulator-Installation (Spec 6.9, Schritte 1–5): Platz prüfen, ZIP in die Zwischenablage sd:/rivo/tmp
 // laden, Größe und Verzeichnis prüfen, vollständig entpacken und erst dann verschieben. Dateien unter apps/
 // werden ersetzt, alles andere (Einstellungen, Spielstände) nur angelegt, wenn es fehlt; boot.dol zuletzt.
 // Plattformfrei: Netz, freier Platz, Abbruch und Log kommen über EmuInstallIo.
@@ -31,11 +31,11 @@ struct EmuInstallIo {
     std::function<void(EmuStep step, u32 done, u32 total)> progress;
 };
 
-inline constexpr std::string_view kEmuTmpDir = "sd:/newlauncher/tmp";
+inline constexpr std::string_view kEmuTmpDir = "sd:/rivo/tmp";
 
 // Zielgerät der Installation (Spec v2 6.3): "sd:", ohne SD das <data>-Gerät (z. B. "usb:").
-std::string emuTmpDir(std::string_view root);          // <root>/newlauncher/tmp
-std::string installedEmusPath(std::string_view root);  // <root>/newlauncher/emulators_installed.ini
+std::string emuTmpDir(std::string_view root);          // <root>/rivo/tmp
+std::string installedEmusPath(std::string_view root);  // <root>/rivo/emulators_installed.ini
 std::string onRoot(std::string_view sdPath, std::string_view root);  // "sd:/apps/x" → "<root>/apps/x"
 
 std::string_view emuInstallErrorName(EmuInstallError e);

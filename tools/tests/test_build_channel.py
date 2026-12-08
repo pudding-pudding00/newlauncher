@@ -55,7 +55,7 @@ BANNER = {"meta/icon.bin": b"I" * 40, "meta/banner.bin": b"B" * 100, "meta/sound
 
 class BuildChannelTest(unittest.TestCase):
     def test_imet_header_has_valid_magic_and_md5(self):
-        imet = build_channel.build_imet_header("newlauncher", (40, 100, 7))
+        imet = build_channel.build_imet_header("rivo", (40, 100, 7))
         self.assertEqual(len(imet), build_channel.IMET_SIZE)
         self.assertEqual(imet[0x40:0x44], b"IMET")
         self.assertEqual(struct.unpack_from(">III", imet, 0x4C), (40, 100, 7))

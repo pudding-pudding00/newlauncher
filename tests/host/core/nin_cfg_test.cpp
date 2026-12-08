@@ -86,11 +86,11 @@ std::string cheatPathAt(const std::array<u8, kNinCfgSize>& b) {
 
 TEST_CASE("nin_cfg: CheatPath setzt CHEATS und CHEAT_PATH und steht hinter GamePath") {
     NinConfigInput in{"/games/x [GM8P01]/game.iso", "GM8P01", false};
-    in.cheatPath = "/newlauncher/cache/GM8P01.gct";
+    in.cheatPath = "/rivo/cache/GM8P01.gct";
     auto r = buildNinCfg(in);
     REQUIRE(r.isOk());
     CHECK(be32(r.value(), 0x008) == (0x00000088u | kNinCfgCheats | kNinCfgCheatPath));
-    CHECK(cheatPathAt(r.value()) == "/newlauncher/cache/GM8P01.gct");
+    CHECK(cheatPathAt(r.value()) == "/rivo/cache/GM8P01.gct");
     CHECK(pathAt(r.value()) == "/games/x [GM8P01]/game.iso");
     // ohne CheatPath keine Cheat-Bits, Feld bleibt leer
     auto none = buildNinCfg({"/games/x [GM8P01]/game.iso", "GM8P01", false});
@@ -116,7 +116,7 @@ TEST_CASE("nin_cfg: CheatPath mit 254 Byte geht, 255 → PathTooLong") {
 }
 
 TEST_CASE("nin_cfg: ninCheatPath liegt im Cache des Spielgeräts") {
-    CHECK(ninCheatPath("GM8P01") == "/newlauncher/cache/GM8P01.gct");
+    CHECK(ninCheatPath("GM8P01") == "/rivo/cache/GM8P01.gct");
 }
 
 // --- Task 2: Version aus der Nintendont-DOL ---

@@ -259,7 +259,7 @@ void FtpServer::handleClient(s32 fd, const std::string& peerIp, u32 peerAddr) {
     status_.peerIp = peerIp;
     LWP_MutexUnlock(mutex_);
 
-    sendLine(fd, "220 newlauncher FTP ready.");
+    sendLine(fd, "220 rivo FTP ready.");
     std::string line;
     while (!stop_ && readLine(fd, line, stop_, kIdleTimeoutMs)) {
         auto parsed = parseFtpCommand(line);

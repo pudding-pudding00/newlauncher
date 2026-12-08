@@ -24,11 +24,11 @@ TEST_CASE("versionNewer vergleicht numerisch je Teil") {
 
 TEST_CASE("parseUpdateManifest: Name relativ zur Manifest-URL") {
     auto m = parseUpdateManifest(
-        "[update]\r\nversion = 0.2.0\r\nzip = newlauncher-0.2.0.zip\r\nzip_size = 123456\r\nunzipped_size = 400000\r\n",
+        "[update]\r\nversion = 0.2.0\r\nzip = rivo-0.2.0.zip\r\nzip_size = 123456\r\nunzipped_size = 400000\r\n",
         kManifestUrl);
     REQUIRE(m);
     CHECK(m->version == "0.2.0");
-    CHECK(m->zipUrl == "https://github.com/o/r/releases/latest/download/newlauncher-0.2.0.zip");
+    CHECK(m->zipUrl == "https://github.com/o/r/releases/latest/download/rivo-0.2.0.zip");
     CHECK(m->zipSize == 123456u);
     CHECK(m->unzippedSize == 400000u);
 }
@@ -58,17 +58,17 @@ TEST_CASE("parseUpdateManifest lehnt Kaputtes ab") {
     CHECK_FALSE(parseUpdateManifest("[update]\n" + ok, "http://x/update.ini"));
 }
 
-TEST_CASE("selfUpdateApp beschreibt newlauncher für den Installer") {
+TEST_CASE("selfUpdateApp beschreibt rivo für den Installer") {
     UpdateManifest m{"0.3.0", "https://x/a.zip", 10, 20};
     OscApp a = selfUpdateApp(m);
-    CHECK(a.name == "newlauncher");
+    CHECK(a.name == "rivo");
     CHECK(a.version == "0.3.0");
     CHECK(a.zipSize == 10u);
     CHECK(a.unzippedSize == 20u);
 }
 
 TEST_CASE("Standard-URL zeigt auf das neueste GitHub-Release") {
-    CHECK(kDefaultUpdateUrl == "https://github.com/pudding-pudding00/newlauncher/releases/latest/download/update.ini");
+    CHECK(kDefaultUpdateUrl == "https://github.com/pudding-pudding00/rivo/releases/latest/download/update.ini");
 }
 
 #include "support/mem_fs.hpp"
@@ -78,15 +78,15 @@ namespace {
 
 struct UpdateHarness {
     test::MemFileSystem fs;
-    std::vector<u8> zip = test::buildZip({test::storedEntry("apps/newlauncher/boot.dol", "NL-NEU")});
+    std::vector<u8> zip = test::buildZip({test::storedEntry("apps/rivo/boot.dol", "NL-NEU")});
     std::string manifest;
     std::vector<std::string> urls;
     EmuInstallIo io;
     bool manifestFails = false;
 
     UpdateHarness() {
-        fs.addDir("sd:/newlauncher");
-        fs.addFile("sd:/apps/newlauncher/boot.dol", std::vector<u8>{'A', 'L', 'T'});
+        fs.addDir("sd:/rivo");
+        fs.addFile("sd:/apps/rivo/boot.dol", std::vector<u8>{'A', 'L', 'T'});
         manifest = "[update]\nversion=0.2.0\nzip=nl.zip\nzip_size=" + std::to_string(zip.size()) +
                    "\nunzipped_size=6\n";
         io.download = [this](const std::string& url, const std::string& dest, u32) {
@@ -106,7 +106,7 @@ struct UpdateHarness {
                              "https://h/rel/update.ini", current);
     }
     std::string dol() {
-        auto* f = fs.file("sd:/apps/newlauncher/boot.dol");
+        auto* f = fs.file("sd:/apps/rivo/boot.dol");
         return f ? std::string(f->data.begin(), f->data.end()) : "";
     }
 };

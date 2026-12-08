@@ -63,7 +63,7 @@ TEST_CASE_FIXTURE(Fixture, "Kopfzeilen: Version, HTTPS-Schalter, GPL-Satz (DE/EN
     LangGuard g;
     setLanguage(Lang::De);
     s.onEnter();
-    CHECK(anyLineContains(s, "newlauncher 1.2.3"));
+    CHECK(anyLineContains(s, "Rivo 1.2.3"));
     CHECK(anyLineContains(s, "HTTPS: Aus"));
     CHECK(anyLineContains(s, "GNU GPL"));
     CHECK(anyLineContains(s, "FreeType"));

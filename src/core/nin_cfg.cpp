@@ -46,7 +46,7 @@ std::string ninGamePath(std::string_view relPath) {
     return "/" + (first == std::string::npos ? std::string() : out.substr(first));
 }
 
-std::string ninCheatPath(std::string_view id6) { return "/newlauncher/cache/" + std::string(id6) + ".gct"; }
+std::string ninCheatPath(std::string_view id6) { return "/rivo/cache/" + std::string(id6) + ".gct"; }
 
 namespace {
 

@@ -15,7 +15,7 @@ class CloudSmokeTest(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.user = Path(self._tmp.name) / "user"
-        emus = self.user / "SDSync/newlauncher/emulators.ini"
+        emus = self.user / "SDSync/rivo/emulators.ini"
         emus.parent.mkdir(parents=True)
         emus.write_text("[gb]\ndol = sd:/apps/vbagx/boot.dol\n", encoding="utf-8")
 

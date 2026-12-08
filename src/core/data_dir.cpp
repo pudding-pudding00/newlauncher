@@ -5,7 +5,7 @@
 namespace nl {
 namespace {
 
-constexpr std::string_view kDirName = "/newlauncher";
+constexpr std::string_view kDirName = "/rivo";
 
 bool isUsb(const DataCandidate& d) { return d.device.rfind("usb", 0) == 0; }
 

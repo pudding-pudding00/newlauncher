@@ -58,7 +58,7 @@ This file applies to every AI agent harness (Claude Code, Codex, Cursor, Antigra
 ```bash
 cmake --preset host && cmake --build --preset host && ctest --preset host   # Host tests (core/ & ui/)
 python -m unittest discover -s tools/tests                                  # Python tool tests
-python tools/build_wii.py            # Wii build with TLS    -> build/wii/newlauncher.dol
+python tools/build_wii.py            # Wii build with TLS    -> build/wii/rivo.dol
 python tools/build_wii.py --no-tls   # Wii build without TLS -> build/wii-notls/
 python tools/check_licenses.py build/wii
 python tools/dolphin_smoke.py --marker NL_… [--debug key=value …]           # Smoke test in Dolphin

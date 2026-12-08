@@ -1,5 +1,5 @@
 #pragma once
-// Spielstand-Paket (M26, Spec Ziel 2): ein ZIP je Einheit, erster Eintrag newlauncher-save.ini mit Format,
+// Spielstand-Paket (M26, Spec Ziel 2): ein ZIP je Einheit, erster Eintrag rivo-save.ini mit Format,
 // Einheit, Titel, Gerät, Zeit, Inhalts-Hash und Dateizahl. Der Hash hängt nur vom Inhalt ab, nie von den ZIP-Bytes.
 
 #include <span>
@@ -13,7 +13,7 @@
 namespace nl {
 
 inline constexpr std::size_t kMaxSaveUnitBytes = 16u * 1024 * 1024;  // roh je Einheit (Nintendont-Multikarte)
-inline constexpr std::string_view kSaveMetaName = "newlauncher-save.ini";
+inline constexpr std::string_view kSaveMetaName = "rivo-save.ini";
 inline constexpr u32 kSaveFormat = 1;
 
 struct SaveFile {

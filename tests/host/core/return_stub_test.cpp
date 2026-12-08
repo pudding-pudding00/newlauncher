@@ -82,7 +82,7 @@ TEST_CASE("buildReturnParams: Fehler") {
 }
 
 TEST_CASE("buildReturnParams: argv-Block von packArgvBlock passt an seine Zieladresse") {
-    const std::vector<std::string> args{"sd:/apps/newlauncher/boot.dol"};
+    const std::vector<std::string> args{"sd:/apps/rivo/boot.dol"};
     const auto argv = packArgvBlock(args, kReturnArgvAddr);
     REQUIRE(argv.isOk());
     CHECK(kReturnArgvAddr == NLRS_PARAMS_ADDR + NLRS_HEAD_BYTES);
@@ -94,7 +94,7 @@ TEST_CASE("buildReturnParams: argv-Block von packArgvBlock passt an seine Zielad
 
 TEST_CASE("buildReturnParams: libogc-Zeigerfeld hinter der Kommandozeile beschädigt den Block nicht") {
     // libogc build_argv legt argv[] bei (commandLine + length + 4) & ~3 ab, mitten in den Parameterblock.
-    const std::vector<std::string> args{"sd:/apps/newlauncher/boot.dol"};
+    const std::vector<std::string> args{"sd:/apps/rivo/boot.dol"};
     const auto argv = packArgvBlock(args, kReturnArgvAddr);
     REQUIRE(argv.isOk());
     const std::vector<Extent> ext{{0, 77, 1}};
@@ -132,9 +132,9 @@ TEST_CASE("Stub-Konstanten passen zum Speicherlayout des Chainloaders") {
 
 // M21: Stub auch vor Wii-Spielen, aber nur von SD und ohne Cheats (der Codehandler belegt 0x80001800).
 TEST_CASE("gameReturnStubWanted: nur von SD und ohne Cheats") {
-    CHECK(nl::gameReturnStubWanted("sd:/apps/newlauncher/boot.dol", 0));
-    CHECK_FALSE(nl::gameReturnStubWanted("sd:/apps/newlauncher/boot.dol", 16));
-    CHECK_FALSE(nl::gameReturnStubWanted("usb:/apps/newlauncher/boot.dol", 0));
+    CHECK(nl::gameReturnStubWanted("sd:/apps/rivo/boot.dol", 0));
+    CHECK_FALSE(nl::gameReturnStubWanted("sd:/apps/rivo/boot.dol", 16));
+    CHECK_FALSE(nl::gameReturnStubWanted("usb:/apps/rivo/boot.dol", 0));
     CHECK_FALSE(nl::gameReturnStubWanted("", 0));
     CHECK(nl::kFromGameFlag == "--from-game");
 }

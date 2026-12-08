@@ -73,7 +73,7 @@ PlayStats PlayStats::fromText(std::string_view text) {
 }
 
 std::string PlayStats::toText() const {
-    std::string out = "; newlauncher Spielstatistik (M17)\n";
+    std::string out = "; rivo Spielstatistik (M17)\n";
     for (const auto& [key, st] : stats_) {
         out += '[';
         out += key;

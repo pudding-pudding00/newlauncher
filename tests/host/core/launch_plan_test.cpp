@@ -567,9 +567,9 @@ TEST_CASE("preflightGame: GC-Cheats (M15) – Flags, CheatPath und GCT auf dem S
         REQUIRE(r.isOk());
         const std::string& blob = r.value().dol.args[1];
         CHECK((static_cast<u8>(blob[0x00B]) & 0x11) == 0x11);  // CHEATS | CHEAT_PATH
-        CHECK(std::string(blob.c_str() + 0x113) == "/newlauncher/cache/GM8P01.gct");
+        CHECK(std::string(blob.c_str() + 0x113) == "/rivo/cache/GM8P01.gct");
         CHECK(r.value().gct == gct);
-        CHECK(r.value().gctPath == std::string(root) + "/newlauncher/cache/GM8P01.gct");
+        CHECK(r.value().gctPath == std::string(root) + "/rivo/cache/GM8P01.gct");
     }
 }
 
@@ -800,7 +800,7 @@ TEST_CASE("preflightGame: GC-Disc auf Wii erzeugt NIN_CFG mit GamePath=di und us
     CHECK((static_cast<u8>(nin[0x0A]) & 0x04) == 0);  // kNinCfgUsb aus
     CHECK((static_cast<u8>(nin[0x0B]) & 0x20) != 0);  // kNinCfgForceWide
     CHECK(r.value().gct == gct);
-    CHECK(r.value().gctPath == "sd:/newlauncher/cache/GM8P01.gct");
+    CHECK(r.value().gctPath == "sd:/rivo/cache/GM8P01.gct");
 }
 
 TEST_CASE("preflightGame: GC-Disc auf vWii oder ohne GC-Ports → GcDiscUnsupported") {
@@ -910,13 +910,13 @@ TEST_CASE("preflightGame: vWii ohne GC-Port-Warnungen und mit wiiu_wide-Standard
 TEST_CASE("preflightDol (M20): eigene DOL mit Zusatzargumenten, z. B. Neustart über die Fernsteuerung") {
     const auto dol = goodDol();
     test::MemFileSystem fs;
-    fs.addFile("sd:/apps/newlauncher/boot.dol", dol);
+    fs.addFile("sd:/apps/rivo/boot.dol", dol);
     const std::vector<std::string> extra{"--remote"};
-    auto r = preflightDol(fs, "sd:/apps/newlauncher/boot.dol", extra);
+    auto r = preflightDol(fs, "sd:/apps/rivo/boot.dol", extra);
     REQUIRE(r.isOk());
-    CHECK(r.value().dolPath == "sd:/apps/newlauncher/boot.dol");
+    CHECK(r.value().dolPath == "sd:/apps/rivo/boot.dol");
     CHECK(r.value().dolSize == dol.size());
-    CHECK(r.value().args == std::vector<std::string>{"sd:/apps/newlauncher/boot.dol", "--remote"});
+    CHECK(r.value().args == std::vector<std::string>{"sd:/apps/rivo/boot.dol", "--remote"});
     CHECK_FALSE(r.value().argvBlock.empty());
 
     auto missing = preflightDol(fs, "sd:/apps/fehlt/boot.dol", {});

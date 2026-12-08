@@ -14,7 +14,7 @@ std::vector<u8> sampleZip() {
     const u32 t = dosTimeFromUnix(1764115200);
     std::string text;
     for (int i = 0; i < 100; ++i) text += "Spielstand ";
-    CHECK(w.add("newlauncher-save.ini", bytes("[save]\nformat = 1\n"), false, t).isOk());
+    CHECK(w.add("rivo-save.ini", bytes("[save]\nformat = 1\n"), false, t).isOk());
     CHECK(w.add("a/b.bin", bytes(text), true, t).isOk());
     CHECK(w.add("c.raw", std::vector<u8>(5000, 0), true, t).isOk());
     return w.finish();
@@ -32,7 +32,7 @@ TEST_CASE("ZipWriter: Rundlauf über das Lesen aus dem Speicher") {
     auto dir = readZipDirectory(std::span<const u8>(zip));
     REQUIRE(dir.isOk());
     REQUIRE(dir.value().size() == 3);
-    CHECK(dir.value()[0].name == "newlauncher-save.ini");
+    CHECK(dir.value()[0].name == "rivo-save.ini");
     CHECK(dir.value()[0].method == 0);
     CHECK(dir.value()[1].name == "a/b.bin");
     CHECK(dir.value()[1].method == 8);

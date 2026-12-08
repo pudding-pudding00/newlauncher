@@ -26,7 +26,7 @@ class CheckLicensesTest(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory()
         self.root = Path(self._tmp.name)
         self.build = self.root / "build"
-        link = self.build / "CMakeFiles/newlauncher.dir/link.txt"
+        link = self.build / "CMakeFiles/rivo.dir/link.txt"
         link.parent.mkdir(parents=True)
         link.write_text("g++ -o x.elf a.o -lfreetype -lpng16 -lz -lm -lfoo libnl_core.a\n", encoding="utf-8")
         (self.root / "third_party").mkdir()
@@ -81,7 +81,7 @@ class CheckLicensesTest(unittest.TestCase):
         # CMake linkt Bibliotheken aus Unterprojekten (wii_tls, Mbed TLS) als Pfad statt mit -l.
         with (self.root / "THIRD_PARTY.md").open("a", encoding="utf-8") as f:
             f.write("| foo | 1.0 | MIT | https://example.org | gelinkt |\n")
-        link = self.build / "CMakeFiles/newlauncher.dir/link.txt"
+        link = self.build / "CMakeFiles/rivo.dir/link.txt"
         link.write_text("g++ -o x.elf a.o libnl_core.a third_party/wii_tls/libwiitls.a "
                         "_deps/mbedtls-build/library/libmbedtls.a -lfoo\n", encoding="utf-8")
         rc, out = self.run_check()

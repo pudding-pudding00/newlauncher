@@ -99,7 +99,7 @@ std::vector<ResolvedEmuSummary> emuSummaries(const EmulatorTable& resolved) {
 
 std::vector<std::string> sysInfoLines(const SystemInfo& s, bool de) {
     std::vector<std::string> out;
-    out.push_back("newlauncher " + (s.launcherVersion.empty() ? std::string("?") : s.launcherVersion));
+    out.push_back("rivo " + (s.launcherVersion.empty() ? std::string("?") : s.launcherVersion));
     out.push_back(std::string(de ? "Plattform: " : "Platform: ") + platformName(s.platform, de));
     std::string menu = (de ? "System-Menü: " : "System Menu: ") + sysMenuLabel(s.sysMenuVersion);
     if (s.sysMenuVersion != 0) menu += " (" + std::to_string(s.sysMenuVersion) + ")";

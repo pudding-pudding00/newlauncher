@@ -135,5 +135,5 @@ TEST_CASE("SetupWizard: emulatorsIni() ohne Abweichung ist leer") {
 
 TEST_CASE("backupName hängt .bak an") {
     CHECK(backupName("x/config.ini") == "x/config.ini.bak");
-    CHECK(backupName("sd:/apps/newlauncher/emulators.ini") == "sd:/apps/newlauncher/emulators.ini.bak");
+    CHECK(backupName("sd:/apps/rivo/emulators.ini") == "sd:/apps/rivo/emulators.ini.bak");
 }

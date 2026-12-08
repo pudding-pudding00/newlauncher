@@ -119,7 +119,7 @@ std::string shell(std::string_view title, std::string_view inner) {
 PairingReply plain(int status, std::string_view text, std::string marker) {
     PairingReply r;
     r.status = status;
-    r.body = shell("newlauncher", "<p>" + std::string(text) + "</p>");
+    r.body = shell("rivo", "<p>" + std::string(text) + "</p>");
     r.log = !marker.empty();
     r.marker = std::move(marker);
     return r;
@@ -184,8 +184,8 @@ PairingReply PairingSession::page(int status, std::string_view message) const {
     std::string inner;
     inner += en ? "<h1>Connect Dropbox</h1>" : "<h1>Dropbox verbinden</h1>";
     if (!message.empty()) inner += "<p><b>" + std::string(message) + "</b></p>";
-    inner += en ? "<p>1. Allow newlauncher on Dropbox. Dropbox then shows a code.</p>"
-                : "<p>1. newlauncher bei Dropbox zulassen. Dropbox zeigt danach einen Code an.</p>";
+    inner += en ? "<p>1. Allow rivo on Dropbox. Dropbox then shows a code.</p>"
+                : "<p>1. rivo bei Dropbox zulassen. Dropbox zeigt danach einen Code an.</p>";
     inner += "<a class=\"b\" href=\"" + htmlEscape(authorizeUrl_) + "\" target=\"_blank\" rel=\"noreferrer\">" +
              (en ? "Allow on Dropbox" : "Bei Dropbox zulassen") + "</a>";
     inner += en ? "<p>2. Copy the code and send it to the Wii:</p>"

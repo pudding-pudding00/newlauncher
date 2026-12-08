@@ -83,10 +83,10 @@ std::optional<UpdateManifest> parseUpdateManifest(std::string_view text, std::st
 
 OscApp selfUpdateApp(const UpdateManifest& m) {
     OscApp a;
-    a.name = "newlauncher";
+    a.name = "rivo";
     a.zipSize = m.zipSize;
     a.unzippedSize = m.unzippedSize;
-    a.displayName = "newlauncher";
+    a.displayName = "rivo";
     a.version = m.version;
     return a;
 }

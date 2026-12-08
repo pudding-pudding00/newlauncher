@@ -1,5 +1,5 @@
 #pragma once
-// Google Drive v3 als CloudProvider (M27, Spec Ziel 6). Scope drive.file, Ordner "newlauncher" im Stamm, je Einheit
+// Google Drive v3 als CloudProvider (M27, Spec Ziel 6). Scope drive.file, Ordner "rivo" im Stamm, je Einheit
 // eine Datei "<einheit>.zip" mit appProperties (hash, saved, device, unit). Uploads bis 5 MiB multipart, darüber
 // resumable mit einem einzigen PUT. Revision = Drive-Feld "version".
 //

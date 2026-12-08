@@ -1,11 +1,11 @@
 #pragma once
-// Selbst-Update von newlauncher (M20): Manifest update.ini aus dem GitHub-Release, Versionsvergleich und die
+// Selbst-Update von rivo (M20): Manifest update.ini aus dem GitHub-Release, Versionsvergleich und die
 // Beschreibung für den ZIP-Installer (installZipApp). Plattformfrei.
 //
 // update.ini:
 //   [update]
 //   version = 0.2.0
-//   zip = newlauncher-0.2.0.zip        ; Dateiname neben update.ini oder absolute https-URL
+//   zip = rivo-0.2.0.zip        ; Dateiname neben update.ini oder absolute https-URL
 //   zip_size = 123456
 //   unzipped_size = 400000
 
@@ -22,7 +22,7 @@
 namespace nl {
 
 inline constexpr std::string_view kDefaultUpdateUrl =
-    "https://github.com/pudding-pudding00/newlauncher/releases/latest/download/update.ini";
+    "https://github.com/pudding-pudding00/rivo/releases/latest/download/update.ini";
 inline constexpr u32 kMaxUpdateZipBytes = 32u * 1024 * 1024;
 
 struct UpdateManifest {
@@ -40,7 +40,7 @@ bool versionNewer(std::string_view candidate, std::string_view current);
 // Manifest-URL) oder einem Dateinamen mit Pfadanteil.
 std::optional<UpdateManifest> parseUpdateManifest(std::string_view text, std::string_view manifestUrl);
 
-// Eintrag für installZipApp: Name "newlauncher" → apps/newlauncher/boot.dol muss im ZIP liegen.
+// Eintrag für installZipApp: Name "rivo" → apps/rivo/boot.dol muss im ZIP liegen.
 OscApp selfUpdateApp(const UpdateManifest& m);
 
 enum class SelfUpdateOutcome : u8 { UpToDate, Installed, NoManifest, BadManifest, Failed };

@@ -12,7 +12,7 @@ namespace nl::log {
 
 void init();
 void line(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
-// Schreibt den Ringpuffer (letzte 16 KB) in eine Datei, z. B. "sd:/newlauncher/log.txt" (Spec 4.2).
+// Schreibt den Ringpuffer (letzte 16 KB) in eine Datei, z. B. "sd:/rivo/log.txt" (Spec 4.2).
 // Nicht aus dem Absturz-Handler aufrufen.
 // Inhalt des Ringpuffers, älteste Bytes zuerst (Fernsteuerung LOG, M20).
 std::vector<u8> snapshot();

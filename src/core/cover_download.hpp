@@ -85,7 +85,7 @@ std::vector<CoverJob> coverDownloadJobs(std::span<const Game* const> games,
 // einer Abfrage pro Spiel; als exists für coverDownloadJobs. Ohne retro nur die Ordner wii und gc.
 std::unordered_set<std::string> existingCoverFiles(FileSystem& fs, std::string_view libRoot, bool retro = false);
 
-// M22: Fehlliste <wurzel>/newlauncher/cache/covers/missing.txt, ein Stamm je Zeile.
+// M22: Fehlliste <wurzel>/rivo/cache/covers/missing.txt, ein Stamm je Zeile.
 std::string missingListPath(std::string_view libRoot);
 // M24: erste Zeile ist die Sucher-Version; Listen ohne diese Kopfzeile (älterer Sucher) gelten als leer.
 inline constexpr std::string_view kMissingListHeader = "#nl-missing 2";

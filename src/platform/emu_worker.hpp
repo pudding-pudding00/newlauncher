@@ -32,7 +32,7 @@ public:
 
     bool startFetchList(std::string repo);
     bool startInstall(FileSystem& fs, std::string repo, std::vector<OscApp> apps, std::string root = "sd:");
-    // Selbst-Update (M20): Manifest laden, bei neuerer Version apps/newlauncher/ ersetzen (immer sd:).
+    // Selbst-Update (M20): Manifest laden, bei neuerer Version apps/rivo/ ersetzen (immer sd:).
     bool startSelfUpdate(FileSystem& fs, std::string manifestUrl, std::string currentVersion);
     std::optional<SelfUpdateResult> takeSelfUpdate();
     bool running() const { return running_; }

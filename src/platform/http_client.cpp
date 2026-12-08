@@ -118,7 +118,7 @@ HttpResult wtlsRequest(const Url& url, u32 maxBody, const volatile bool* cancel,
     if (isCancelled(cancel)) return {HttpOutcome::Failed, NetError::Other, 0};
 
     const std::string urlStr = formatUrl(url);
-    static const wtls_http_header kHeaders[] = {{"User-Agent", "newlauncher"}};
+    static const wtls_http_header kHeaders[] = {{"User-Agent", "rivo"}};
     wtls_options tlsOpt{};
     tlsOpt.connect_timeout_ms = kTlsConnectMs;
     tlsOpt.handshake_timeout_ms = kTlsHandshakeMs;

@@ -39,8 +39,8 @@ TEST_CASE("coverDownloadJobs nur Wii/GC ohne PNG und ohne .tex") {
         {Console::Nes, "nes/A.nes", "A", 0, 0},
     };
     const Game* ptrs[] = {&games[0], &games[1], &games[2], &games[3]};
-    const std::set<std::string> present = {"sd:/newlauncher/covers_src/wii/RMCP01.png",
-                                           "sd:/newlauncher/cache/covers/gc/GM8P01.tex"};
+    const std::set<std::string> present = {"sd:/rivo/covers_src/wii/RMCP01.png",
+                                           "sd:/rivo/cache/covers/gc/GM8P01.tex"};
     const auto jobs = coverDownloadJobs(ptrs, [&](const std::string& p) { return present.count(p) > 0; }, "sd:");
     REQUIRE(jobs.size() == 1);
     CHECK(jobs[0].id6 == "RMGP01");
@@ -48,9 +48,9 @@ TEST_CASE("coverDownloadJobs nur Wii/GC ohne PNG und ohne .tex") {
     CHECK(jobs[0].root == "sd:");  // Cover-Wurzel des Geräts, auf dem das Spiel liegt (Spec v2 5.2)
     const Game onUsb2[] = {{Console::Wii, "RSBP01", "SSBB", 0, 0}};
     const Game* usbPtrs[] = {&onUsb2[0]};
-    const auto ro = coverDownloadJobs(usbPtrs, [](const std::string&) { return false; }, "sd:/newlauncher/cache/usb2");
+    const auto ro = coverDownloadJobs(usbPtrs, [](const std::string&) { return false; }, "sd:/rivo/cache/usb2");
     REQUIRE(ro.size() == 1);
-    CHECK(ro[0].root == "sd:/newlauncher/cache/usb2");
+    CHECK(ro[0].root == "sd:/rivo/cache/usb2");
 }
 
 TEST_CASE("isPng") {
@@ -83,13 +83,13 @@ struct CountingFs final : FileSystem {
 
 TEST_CASE("existingCoverFiles listet jeden Cover-Ordner einmal") {
     CountingFs fs;
-    fs.inner.addFile("sd:/newlauncher/covers_src/wii/RMCP01.png", {1});
-    fs.inner.addFile("sd:/newlauncher/cache/covers/gc/GM8P01.tex", {1});
-    for (int i = 0; i < 50; ++i) fs.inner.addFile("sd:/newlauncher/covers_src/nes/Spiel " + std::to_string(i) + ".png", {1});
+    fs.inner.addFile("sd:/rivo/covers_src/wii/RMCP01.png", {1});
+    fs.inner.addFile("sd:/rivo/cache/covers/gc/GM8P01.tex", {1});
+    for (int i = 0; i < 50; ++i) fs.inner.addFile("sd:/rivo/covers_src/nes/Spiel " + std::to_string(i) + ".png", {1});
     const auto files = existingCoverFiles(fs, "sd:");
     CHECK(fs.lists == 4);  // covers_src/wii, covers_src/gc, cache/covers/wii, cache/covers/gc (fehlende Ordner zählen mit)
-    CHECK(files.count("sd:/newlauncher/covers_src/wii/RMCP01.png") == 1);
-    CHECK(files.count("sd:/newlauncher/cache/covers/gc/GM8P01.tex") == 1);
+    CHECK(files.count("sd:/rivo/covers_src/wii/RMCP01.png") == 1);
+    CHECK(files.count("sd:/rivo/cache/covers/gc/GM8P01.tex") == 1);
     CHECK(files.size() == 2);  // Retro-Cover braucht der Download nicht
 }
 
@@ -226,7 +226,7 @@ TEST_CASE("coverDownloadJobs: Retro nur mit Basis, Fehlliste wird übersprungen 
     const Game* ptrs[] = {&games[0], &games[1], &games[2], &games[3], &games[4]};
     const auto none = [](const std::string&) { return false; };
     CHECK(coverDownloadJobs(ptrs, none, "sd:").size() == 1);  // ohne Retro-Basis wie bisher
-    const std::set<std::string> present = {"usb:/newlauncher/cache/covers/gba/Da (USA).tex"};
+    const std::set<std::string> present = {"usb:/rivo/cache/covers/gba/Da (USA).tex"};
     const std::unordered_set<std::string> skip = {"wii/RMGP01", "n64/Glover (USA)"};
     const auto jobs = coverDownloadJobs(ptrs, [&](const std::string& p) { return present.count(p) > 0; }, "usb:",
                                         "https://r/t", &skip);
@@ -241,12 +241,12 @@ TEST_CASE("coverDownloadJobs: Retro nur mit Basis, Fehlliste wird übersprungen 
 
 TEST_CASE("existingCoverFiles mit Retro listet alle Konsolenordner (M22)") {
     CountingFs fs;
-    fs.inner.addFile("sd:/newlauncher/covers_src/nes/A.png", {1});
-    fs.inner.addFile("sd:/newlauncher/cache/covers/gba/B.tex", {1});
+    fs.inner.addFile("sd:/rivo/covers_src/nes/A.png", {1});
+    fs.inner.addFile("sd:/rivo/cache/covers/gba/B.tex", {1});
     const auto files = existingCoverFiles(fs, "sd:", true);
     CHECK(fs.lists == 16);  // 8 Konsolen (ohne Kanäle) × 2 Ordner
-    CHECK(files.count("sd:/newlauncher/covers_src/nes/A.png") == 1);
-    CHECK(files.count("sd:/newlauncher/cache/covers/gba/B.tex") == 1);
+    CHECK(files.count("sd:/rivo/covers_src/nes/A.png") == 1);
+    CHECK(files.count("sd:/rivo/cache/covers/gba/B.tex") == 1);
 }
 
 TEST_CASE("runCoverDownloads: Job mit URL fragt genau diese an, missed meldet Fehlschläge (M22)") {
@@ -288,22 +288,22 @@ TEST_CASE("Fehlliste: lesen, fortführen, schreiben (M22)") {
 
 TEST_CASE("clearCoverCache löscht PNGs, Texturen und Fehlliste aller Konsolen, sonst nichts (M23)") {
     test::MemFileSystem fs;
-    fs.addFile("sd:/newlauncher/covers_src/nes/A.png", {1});
-    fs.addFile("sd:/newlauncher/covers_src/wii/RMCP01.png", {1});
-    fs.addFile("sd:/newlauncher/cache/covers/gba/B.tex", {1});
-    fs.addFile("sd:/newlauncher/cache/covers/missing.txt", {'x', '\n'});
-    fs.addFile("sd:/newlauncher/cache/index.bin", {1});      // anderer Cache bleibt
-    fs.addFile("sd:/newlauncher/covers_src/readme.txt", {1});  // nicht in einem Konsolenordner
+    fs.addFile("sd:/rivo/covers_src/nes/A.png", {1});
+    fs.addFile("sd:/rivo/covers_src/wii/RMCP01.png", {1});
+    fs.addFile("sd:/rivo/cache/covers/gba/B.tex", {1});
+    fs.addFile("sd:/rivo/cache/covers/missing.txt", {'x', '\n'});
+    fs.addFile("sd:/rivo/cache/index.bin", {1});      // anderer Cache bleibt
+    fs.addFile("sd:/rivo/covers_src/readme.txt", {1});  // nicht in einem Konsolenordner
     fs.addFile("sd:/roms/nes/A.nes", {1});
     const CoverClearResult r = clearCoverCache(fs, "sd:");
     CHECK(r.removed == 4);
     CHECK(r.failed == 0);
-    CHECK_FALSE(fs.readAll("sd:/newlauncher/covers_src/nes/A.png", 16).isOk());
-    CHECK_FALSE(fs.readAll("sd:/newlauncher/covers_src/wii/RMCP01.png", 16).isOk());
-    CHECK_FALSE(fs.readAll("sd:/newlauncher/cache/covers/gba/B.tex", 16).isOk());
+    CHECK_FALSE(fs.readAll("sd:/rivo/covers_src/nes/A.png", 16).isOk());
+    CHECK_FALSE(fs.readAll("sd:/rivo/covers_src/wii/RMCP01.png", 16).isOk());
+    CHECK_FALSE(fs.readAll("sd:/rivo/cache/covers/gba/B.tex", 16).isOk());
     CHECK_FALSE(fs.readAll(missingListPath("sd:"), 16).isOk());
-    CHECK(fs.readAll("sd:/newlauncher/cache/index.bin", 16).isOk());
-    CHECK(fs.readAll("sd:/newlauncher/covers_src/readme.txt", 16).isOk());
+    CHECK(fs.readAll("sd:/rivo/cache/index.bin", 16).isOk());
+    CHECK(fs.readAll("sd:/rivo/covers_src/readme.txt", 16).isOk());
     CHECK(fs.readAll("sd:/roms/nes/A.nes", 16).isOk());
 }
 
@@ -316,9 +316,9 @@ TEST_CASE("clearCoverCache auf leerer Wurzel ist kein Fehler (M23)") {
 
 TEST_CASE("clearCoverCache meldet jede gelöschte Datei an onRemoved (M24)") {
     test::MemFileSystem fs;
-    fs.addFile("sd:/newlauncher/covers_src/nes/A.png", {1});
-    fs.addFile("sd:/newlauncher/cache/covers/gba/B.tex", {1});
-    fs.addFile("sd:/newlauncher/cache/covers/missing.txt", {'x'});
+    fs.addFile("sd:/rivo/covers_src/nes/A.png", {1});
+    fs.addFile("sd:/rivo/cache/covers/gba/B.tex", {1});
+    fs.addFile("sd:/rivo/cache/covers/missing.txt", {'x'});
     int calls = 0;
     const CoverClearResult r = clearCoverCache(fs, "sd:", [&] { ++calls; });
     CHECK(r.removed == 3);
@@ -497,9 +497,9 @@ TEST_CASE("runCoverDownloads: folgt Symlinks und probiert weitere Kandidaten (M2
 
 TEST_CASE("clearCoverCache bricht zwischen zwei Dateien ab, wenn cancelled meldet (M24)") {
     test::MemFileSystem fs;
-    fs.addFile("sd:/newlauncher/covers_src/nes/A.png", {1});
-    fs.addFile("sd:/newlauncher/covers_src/nes/B.png", {1});
-    fs.addFile("sd:/newlauncher/covers_src/nes/C.png", {1});
+    fs.addFile("sd:/rivo/covers_src/nes/A.png", {1});
+    fs.addFile("sd:/rivo/covers_src/nes/B.png", {1});
+    fs.addFile("sd:/rivo/covers_src/nes/C.png", {1});
     int calls = 0;
     const CoverClearResult r = clearCoverCache(fs, "sd:", [&] { ++calls; }, [&] { return calls >= 1; });
     CHECK(r.removed == 1);

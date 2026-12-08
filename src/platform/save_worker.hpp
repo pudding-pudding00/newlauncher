@@ -4,6 +4,7 @@
 
 #include <optional>
 #include <string>
+#include <vector>
 
 #include <ogc/lwp.h>
 #include <ogc/mutex.h>
@@ -14,19 +15,27 @@
 
 namespace nl::platform {
 
+struct SaveBatchItem {
+    SaveUnit unit;
+    std::string title;
+};
+
 struct SaveJobResult {
-    enum class Kind : u8 { Backup, Restore, Scan } kind = Kind::Backup;
+    enum class Kind : u8 { Backup, Restore, Scan, BackupAll, AutoBackup } kind = Kind::Backup;
     bool ok = false;
     std::string detail;  // Fehlertext bei !ok, sonst leer
     BackupInfo backup;   // nur Backup
     std::string unitId;  // nur Scan: Einheit, die vermessen wurde
     u64 bytes = 0;       // nur Scan
     u32 files = 0;       // nur Scan
+    u32 backedUp = 0;    // BackupAll / AutoBackup: newly created backups
+    u32 unchanged = 0;   // BackupAll / AutoBackup: already up to date
+    u32 failed = 0;      // BackupAll / AutoBackup: failed units
 };
 
 class SaveWorker {
 public:
-    // fs: RoutingFileSystem (nand: und sd:/usb:); dataDir z. B. "sd:/newlauncher"; device = Gerätename im Paket.
+    // fs: RoutingFileSystem (nand: und sd:/usb:); dataDir z. B. "sd:/rivo"; device = Gerätename im Paket.
     SaveWorker(FileSystem& fs, std::string dataDir, std::string device);
     ~SaveWorker();
     SaveWorker(const SaveWorker&) = delete;
@@ -35,6 +44,7 @@ public:
     bool startBackup(SaveUnit u, std::string title);  // false = läuft schon / Thread startet nicht
     bool startRestore(SaveUnit u, std::string zipPath, std::string title);
     bool startScan(SaveUnit u);  // Größe und Dateizahl im Hintergrund (liest die ganze Einheit, darf den Haupt-Thread nicht blockieren)
+    bool startBackupAll(std::vector<SaveBatchItem> items, bool autoMode = false);
     bool running() const { return running_; }
     std::optional<SaveJobResult> poll();  // genau einmal nach dem Ende
     void join();                          // vor dem Aushängen der Laufwerke
@@ -52,6 +62,7 @@ private:
     SaveUnit unit_;
     std::string zipPath_;
     std::string title_;
+    std::vector<SaveBatchItem> batch_;
     volatile bool running_ = false;
     std::optional<SaveJobResult> result_;
 };

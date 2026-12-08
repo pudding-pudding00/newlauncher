@@ -81,7 +81,7 @@ TEST_CASE("formatSysInfo: Plattform, System-Menü, cIOS-Tabelle, Geräte, Emulat
     CHECK(t.find("sd FAT ?, 12 Spiele") != std::string::npos);
     CHECK(t.find("nes fceugx detected usb2:/apps/fceugx/boot.dol") != std::string::npos);
     CHECK(t.find("snes - default sd:/apps/snes9xgx/boot.dol") != std::string::npos);
-    CHECK(t.find("newlauncher 0.13.0") != std::string::npos);
+    CHECK(t.find("rivo 0.13.0") != std::string::npos);
     CHECK(t.find("HTTPS: ja") != std::string::npos);
 }
 

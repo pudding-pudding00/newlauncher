@@ -54,31 +54,31 @@ TEST_CASE("parseRemoteLine: LAUNCH nimmt den Rest der Zeile als Spielschlüssel 
 }
 
 TEST_CASE("parseRemoteLine: PUT <größe> <crc32-hex> <pfad>") {
-    const auto p = parseRemoteLine("PUT 1024 deadbeef sd:/apps/newlauncher/boot.dol");
+    const auto p = parseRemoteLine("PUT 1024 deadbeef sd:/apps/rivo/boot.dol");
     REQUIRE(p.isOk());
     CHECK(p.value().cmd == RemoteCmd::Put);
     CHECK(p.value().size == 1024);
     CHECK(p.value().crc == 0xdeadbeefu);
-    CHECK(p.value().text == "sd:/apps/newlauncher/boot.dol");
+    CHECK(p.value().text == "sd:/apps/rivo/boot.dol");
     CHECK_FALSE(parseRemoteLine("PUT 1024 deadbeef").isOk());
     CHECK_FALSE(parseRemoteLine("PUT x deadbeef sd:/a").isOk());
     CHECK_FALSE(parseRemoteLine("PUT 10 xyz sd:/a").isOk());
-    CHECK_FALSE(parseRemoteLine("PUT 0 0 sd:/apps/newlauncher/a").isOk());
-    CHECK_FALSE(parseRemoteLine("PUT 99999999 0 sd:/apps/newlauncher/a").isOk());  // über kRemoteMaxPut
+    CHECK_FALSE(parseRemoteLine("PUT 0 0 sd:/apps/rivo/a").isOk());
+    CHECK_FALSE(parseRemoteLine("PUT 99999999 0 sd:/apps/rivo/a").isOk());  // über kRemoteMaxPut
 }
 
-TEST_CASE("remotePutAllowed: nur unter apps/newlauncher und dem Datenordner, ohne ..") {
-    CHECK(remotePutAllowed("sd:/apps/newlauncher/boot.dol", "sd:/newlauncher"));
-    CHECK(remotePutAllowed("sd:/apps/newlauncher/meta.xml", "sd:/newlauncher"));
-    CHECK(remotePutAllowed("sd:/newlauncher/config.ini", "sd:/newlauncher"));
-    CHECK(remotePutAllowed("usb:/newlauncher/themes/x.ini", "usb:/newlauncher"));
-    CHECK_FALSE(remotePutAllowed("sd:/apps/newlauncher/", "sd:/newlauncher"));          // kein Dateiname
-    CHECK_FALSE(remotePutAllowed("sd:/apps/newlauncherx/boot.dol", "sd:/newlauncher"));
-    CHECK_FALSE(remotePutAllowed("sd:/apps/newlauncher/../fceugx/boot.dol", "sd:/newlauncher"));
-    CHECK_FALSE(remotePutAllowed("sd:/newlauncher/../SYSCONF", "sd:/newlauncher"));
-    CHECK_FALSE(remotePutAllowed("sd:/bootmii/armboot.bin", "sd:/newlauncher"));
-    CHECK_FALSE(remotePutAllowed("sd:/newlauncher/a\\b", "sd:/newlauncher"));
-    CHECK_FALSE(remotePutAllowed("sd:/newlauncher/x.ini", ""));                         // ohne Datenordner nur apps/
+TEST_CASE("remotePutAllowed: nur unter apps/rivo und dem Datenordner, ohne ..") {
+    CHECK(remotePutAllowed("sd:/apps/rivo/boot.dol", "sd:/rivo"));
+    CHECK(remotePutAllowed("sd:/apps/rivo/meta.xml", "sd:/rivo"));
+    CHECK(remotePutAllowed("sd:/rivo/config.ini", "sd:/rivo"));
+    CHECK(remotePutAllowed("usb:/rivo/themes/x.ini", "usb:/rivo"));
+    CHECK_FALSE(remotePutAllowed("sd:/apps/rivo/", "sd:/rivo"));          // kein Dateiname
+    CHECK_FALSE(remotePutAllowed("sd:/apps/rivox/boot.dol", "sd:/rivo"));
+    CHECK_FALSE(remotePutAllowed("sd:/apps/rivo/../fceugx/boot.dol", "sd:/rivo"));
+    CHECK_FALSE(remotePutAllowed("sd:/rivo/../SYSCONF", "sd:/rivo"));
+    CHECK_FALSE(remotePutAllowed("sd:/bootmii/armboot.bin", "sd:/rivo"));
+    CHECK_FALSE(remotePutAllowed("sd:/rivo/a\\b", "sd:/rivo"));
+    CHECK_FALSE(remotePutAllowed("sd:/rivo/x.ini", ""));                         // ohne Datenordner nur apps/
 }
 
 TEST_CASE("remoteReplyHeader: OK/ERR mit Länge und Info in einer Zeile") {
@@ -88,9 +88,9 @@ TEST_CASE("remoteReplyHeader: OK/ERR mit Länge und Info in einer Zeile") {
 }
 
 TEST_CASE("hasRemoteFlag: --remote an jeder Stelle, auch argv[0] (wiiload schickt keinen Dateinamen mit)") {
-    const char* withFlag[] = {"sd:/apps/newlauncher/boot.dol", "--remote"};
+    const char* withFlag[] = {"sd:/apps/rivo/boot.dol", "--remote"};
     const char* wiiload[] = {"--remote"};
-    const char* other[] = {"sd:/apps/newlauncher/boot.dol", "--remotex"};
+    const char* other[] = {"sd:/apps/rivo/boot.dol", "--remotex"};
     CHECK(hasRemoteFlag(2, withFlag));
     CHECK(hasRemoteFlag(1, wiiload));
     CHECK_FALSE(hasRemoteFlag(2, other));
@@ -153,13 +153,13 @@ TEST_CASE("parseRemoteLine: WAD management commands") {
 }
 
 TEST_CASE("remoteWadPutAllowed: restricts streaming WAD uploads to external /wad/*.wad paths") {
-    CHECK(remoteWadPutAllowed("sd:/wad/test.wad", "sd:/newlauncher"));
-    CHECK(remoteWadPutAllowed("usb:/wad/sub/Game.WAD", "sd:/newlauncher"));
+    CHECK(remoteWadPutAllowed("sd:/wad/test.wad", "sd:/rivo"));
+    CHECK(remoteWadPutAllowed("usb:/wad/sub/Game.WAD", "sd:/rivo"));
     CHECK(remoteWadPutAllowed("usb2:/wad/x.wad", ""));
-    CHECK(remoteWadPutAllowed("sd:/newlauncher/wad/x.wad", "sd:/newlauncher"));
-    CHECK_FALSE(remoteWadPutAllowed("nand:/wad/x.wad", "sd:/newlauncher"));
-    CHECK_FALSE(remoteWadPutAllowed("sd:/wad/notawad.dol", "sd:/newlauncher"));
-    CHECK_FALSE(remoteWadPutAllowed("sd:/wad/../apps/evil.wad", "sd:/newlauncher"));
-    CHECK_FALSE(remoteWadPutAllowed("sd:/apps/newlauncher/boot.wad", "sd:/newlauncher"));
-    CHECK_FALSE(remoteWadPutAllowed("sd:/wad/a\\b.wad", "sd:/newlauncher"));
+    CHECK(remoteWadPutAllowed("sd:/rivo/wad/x.wad", "sd:/rivo"));
+    CHECK_FALSE(remoteWadPutAllowed("nand:/wad/x.wad", "sd:/rivo"));
+    CHECK_FALSE(remoteWadPutAllowed("sd:/wad/notawad.dol", "sd:/rivo"));
+    CHECK_FALSE(remoteWadPutAllowed("sd:/wad/../apps/evil.wad", "sd:/rivo"));
+    CHECK_FALSE(remoteWadPutAllowed("sd:/apps/rivo/boot.wad", "sd:/rivo"));
+    CHECK_FALSE(remoteWadPutAllowed("sd:/wad/a\\b.wad", "sd:/rivo"));
 }

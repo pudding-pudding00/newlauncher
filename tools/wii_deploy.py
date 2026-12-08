@@ -5,9 +5,9 @@
     python tools/wii_deploy.py --wiiload 192.168.0.42 [--dol PATH]
     python tools/wii_deploy.py E: --emulators [NAME ...] [--repo URL] [--yes]
 
-Release: kopiert boot.dol, meta.xml, LICENSE.txt und THIRD_PARTY.txt nach apps/newlauncher/. Daten des Nutzers unter newlauncher/
+Release: kopiert boot.dol, meta.xml, LICENSE.txt und THIRD_PARTY.txt nach apps/rivo/. Daten des Nutzers unter rivo/
 (config.ini, emulators.ini, Favoriten, Verlauf, cache/ …) werden nie überschrieben, nur fehlende
-Dateien aus dist/newlauncher/ angelegt. Der Launcher schreibt eine fehlende config.ini und
+Dateien aus dist/rivo/ angelegt. Der Launcher schreibt eine fehlende config.ini und
 emulators.ini beim ersten Start selbst mit Standardwerten.
 
 Selbsttest: nur auf eine eigene, leere Karte. Die Selbsttest-DOL fährt ein festes Skript über die
@@ -31,14 +31,14 @@ from deploy_dolphin import ARGV_ECHO_DOL, DIST_DIR, FIXTURES_DIR, REPO_ROOT
 from notices import REPO_ROOT as NOTICES_ROOT, write_notices
 from osc_emulators import DEFAULT_REPO, EmuInstallError, deploy_emulators
 
-RELEASE_DOL = REPO_ROOT / "build/wii/newlauncher.dol"
+RELEASE_DOL = REPO_ROOT / "build/wii/rivo.dol"
 SELFTEST_DOL = REPO_ROOT / "build/wii/nl_selftest.dol"
 WIILOAD_EXE = Path(r"C:\devkitPro\tools\bin\wiiload.exe")
-LIBRARY_DIRS = ("wbfs", "games", "roms", "newlauncher")
+LIBRARY_DIRS = ("wbfs", "games", "roms", "rivo")
 
 SELFTEST_META = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <app version="1">
-  <name>newlauncher Selbsttest</name>
+  <name>Rivo Selbsttest</name>
   <coder>pudding-pudding00</coder>
   <short_description>Selbsttest mit Fixture-Bibliothek</short_description>
   <long_description>Nur auf einer eigenen, leeren SD-Karte starten.</long_description>
@@ -161,17 +161,17 @@ def deploy_release(sd: Path, dol: Path, init: bool) -> None:
         raise DeployError(f"{sd} hat keinen apps/-Ordner (Homebrew-Karte?). Mit --init trotzdem anlegen.")
     if not dol.is_file():
         raise DeployError(f"DOL nicht gefunden: {dol} (python tools/build_wii.py)")
-    dist_files = [DIST_DIR / "apps/newlauncher" / n for n in ("meta.xml", "icon.png")]
-    _check_space(sd, _need_bytes([dol, ARGV_ECHO_DOL, *dist_files, *(DIST_DIR / "newlauncher").rglob("*")])
+    dist_files = [DIST_DIR / "apps/rivo" / n for n in ("meta.xml", "icon.png")]
+    _check_space(sd, _need_bytes([dol, ARGV_ECHO_DOL, *dist_files, *(DIST_DIR / "rivo").rglob("*")])
                  + 256 * 1024)  # LICENSE.txt + THIRD_PARTY.txt
-    app = sd / "apps/newlauncher"
+    app = sd / "apps/rivo"
     app.mkdir(parents=True, exist_ok=True)
     _copy_atomic(dol, app / "boot.dol")
     for src in dist_files:
         if src.is_file():
             _copy_atomic(src, app / src.name)
     write_notices(NOTICES_ROOT, app)  # Spec v2 3.4: Lizenz und Drittanbieter-Hinweise neben boot.dol
-    _copy_missing(DIST_DIR / "newlauncher", sd / "newlauncher")
+    _copy_missing(DIST_DIR / "rivo", sd / "rivo")
     if ARGV_ECHO_DOL.is_file():
         (sd / "apps/argv_echo").mkdir(parents=True, exist_ok=True)
         shutil.copy2(ARGV_ECHO_DOL, sd / "apps/argv_echo/boot.dol")
@@ -179,7 +179,7 @@ def deploy_release(sd: Path, dol: Path, init: bool) -> None:
 
 def set_debug_flag(sd: Path, key: str, on: bool) -> None:
     """[debug] <key> = 1 in der config.ini der Karte setzen bzw. entfernen; der Rest der Datei bleibt."""
-    cfg = sd / "newlauncher/config.ini"
+    cfg = sd / "rivo/config.ini"
     if not cfg.is_file() and not on:
         return
     raw = cfg.read_bytes() if cfg.is_file() else b""
@@ -203,9 +203,9 @@ def deploy_selftest(sd: Path, dol: Path) -> None:
                           "leere SD-Karte, weil sie Favoriten, Verlauf und Einstellungen schreibt.")
     if not dol.is_file():
         raise DeployError(f"DOL nicht gefunden: {dol} (python tools/build_wii.py)")
-    _check_space(sd, _need_bytes([dol, ARGV_ECHO_DOL, *FIXTURES_DIR.rglob("*"), *(DIST_DIR / "newlauncher").rglob("*")]))
+    _check_space(sd, _need_bytes([dol, ARGV_ECHO_DOL, *FIXTURES_DIR.rglob("*"), *(DIST_DIR / "rivo").rglob("*")]))
     shutil.copytree(FIXTURES_DIR, sd, dirs_exist_ok=True)
-    _copy_missing(DIST_DIR / "newlauncher", sd / "newlauncher")
+    _copy_missing(DIST_DIR / "rivo", sd / "rivo")
     app = sd / "apps/nl_selftest"
     app.mkdir(parents=True, exist_ok=True)
     shutil.copy2(dol, app / "boot.dol")
@@ -272,14 +272,14 @@ def main(argv: list[str] | None = None) -> int:
             if args.perf or args.remote:
                 raise DeployError("--perf und --remote gelten nur für die Release-Karte")
             deploy_selftest(sd, dol)
-            print(f"Selbsttest-Karte eingerichtet: {sd} (Homebrew Channel → „newlauncher Selbsttest“)")
+            print(f"Selbsttest-Karte eingerichtet: {sd} (Homebrew Channel → „rivo Selbsttest“)")
             return 0
         deploy_release(sd, dol, args.init)
         if args.perf:
             set_perf(sd, args.perf == "on")
         if args.remote:
             set_debug_flag(sd, "remote", args.remote == "on")
-        print(f"newlauncher nach {sd / 'apps/newlauncher'} kopiert" + (f", perf {args.perf}" if args.perf else "")
+        print(f"rivo nach {sd / 'apps/rivo'} kopiert" + (f", perf {args.perf}" if args.perf else "")
               + (f", remote {args.remote}" if args.remote else ""))
         return 0
     except (DeployError, EmuInstallError, OSError, UnicodeDecodeError) as e:

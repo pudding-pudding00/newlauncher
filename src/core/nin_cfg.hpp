@@ -71,7 +71,7 @@ Result<std::array<u8, kNinCfgSize>, NinCfgError> buildNinCfg(const NinConfigInpu
 // Genau ein führendes "/", "\" wird zu "/".
 std::string ninGamePath(std::string_view relPath);
 
-// M15: "/newlauncher/cache/<ID6>.gct" – Nintendont öffnet CheatPath auf dem Gerät des Spiels (Check_Cheats).
+// M15: "/rivo/cache/<ID6>.gct" – Nintendont öffnet CheatPath auf dem Gerät des Spiels (Check_Cheats).
 std::string ninCheatPath(std::string_view id6);
 
 // Version aus der Nintendont-DOL: ASCII "$$Version:<major>.<minor>" (Spec 10, Risiko NIN_CFG-Version).

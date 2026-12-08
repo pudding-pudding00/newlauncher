@@ -18,7 +18,8 @@
     X(WiiMenu, "Wii-Menü", "Wii Menu") \
     X(Settings, "Einstellungen", "Settings") \
     X(PowerOff, "Ausschalten", "Power off") \
-    X(HomeCloses, "HOME schließt", "HOME closes") \
+    X(HomeClose, "Schließen", "Close") \
+    X(HomeCloses, "HOME / B schließt", "HOME / B closes") \
     X(NoGames, "Keine Spiele", "No games") \
     X(Appearance, "Darstellung", "Appearance") \
     X(ThemePack, "Theme-Paket", "Theme pack") \
@@ -218,9 +219,18 @@
     X(DetailsCheats, "Cheats …", "Cheats …") \
     X(DetailsSave, "Spielstand …", "Save data …") \
     X(SavesTitle, "Spielstand – %s", "Save data – %s") \
-    X(SavesBackup, "Sichern", "Back up") \
+    X(SavesBackup, "Jetzt sichern", "Back up now") \
     X(SavesRestore, "Wiederherstellen", "Restore") \
-    X(SavesDelete, "Sicherung löschen", "Delete backup") \
+    X(SavesDelete, "Löschen", "Delete") \
+    X(SavesUpToDate, "Bereits aktuell", "Already up to date") \
+    X(SavesAutoOn, "Auto-Backup aktiv", "Auto-backup on") \
+    X(SavesAutoOff, "Auto-Backup aus", "Auto-backup off") \
+    X(SavesHelp, "▲▼ Auswählen · ◀▶ Aktion · A Bestätigen · B Zurück", "▲▼ Select · ◀▶ Action · A Confirm · B Back") \
+    X(AutoSaveBackup, "Auto-Spielstand-Backup", "Auto save backup") \
+    X(BackupAllSaves, "Alle Spielstände sichern", "Back up all saves") \
+    X(SavesBatchStart, "Spielstände werden gesichert …", "Backing up saves …") \
+    X(SavesBatchDone, "Gesichert: %u neu, %u aktuell", "Backed up: %u new, %u up to date") \
+    X(SavesAutoToast, "Spielstand automatisch gesichert", "Save automatically backed up") \
     X(SavesEmpty, "Noch kein Spielstand", "No save data yet") \
     X(SavesNandLocked, "NAND gesperrt – Neustart über den Homebrew Channel", \
       "NAND locked – restart from the Homebrew Channel") \
@@ -388,13 +398,13 @@
     X(WifiToastLimited, "WLAN eingeschränkt: Router antwortet nicht", "Wi-Fi limited: router not responding") \
     X(About, "Über", "About") \
     X(SelfUpdate, "Update installieren", "Install update") \
-    X(RestartSelf, "newlauncher neu starten", "Restart newlauncher") \
+    X(RestartSelf, "Rivo neu starten", "Restart Rivo") \
     X(UpdateTitle, "Update", "Update") \
     X(UpdateChecking, "Suche nach Updates …", "Checking for updates …") \
     X(UpdateProgress, "Update wird geladen … %u %%", "Downloading update … %u %%") \
-    X(UpdateCurrent, "newlauncher ist aktuell (Version %s).", "newlauncher is up to date (version %s).") \
-    X(UpdateInstalled, "Version %s ist installiert.\nNach OK startet newlauncher neu.", \
-      "Version %s is installed.\nnewlauncher restarts after OK.") \
+    X(UpdateCurrent, "Rivo ist aktuell (Version %s).", "Rivo is up to date (version %s).") \
+    X(UpdateInstalled, "Version %s ist installiert.\nNach OK startet Rivo neu.", \
+      "Version %s is installed.\nRivo restarts after OK.") \
     X(UpdateNoManifest, "Keine Update-Information erreichbar.\nBitte Netzwerk prüfen.", \
       "No update information reachable.\nPlease check the network.") \
     X(UpdateFailed, "Update fehlgeschlagen (%s).\nDie bisherige Version bleibt.", \
@@ -403,8 +413,8 @@
     X(AboutHttps, "HTTPS: %s", "HTTPS: %s") \
     X(AboutGpl, "Freie Software unter der GNU GPL v3 oder später, ohne jede Gewährleistung.", \
       "Free software under the GNU GPL v3 or later, without any warranty.") \
-    X(AboutSource, "Quelltext: Git-Tag des Releases. Lizenztexte: apps/newlauncher/THIRD_PARTY.txt", \
-      "Source: the release's Git tag. License texts: apps/newlauncher/THIRD_PARTY.txt") \
+    X(AboutSource, "Quelltext: Git-Tag des Releases. Lizenztexte: apps/rivo/THIRD_PARTY.txt", \
+      "Source: the release's Git tag. License texts: apps/rivo/THIRD_PARTY.txt") \
     X(AboutComponents, "Enthaltene Komponenten", "Included components") \
     X(AboutHelp, "▲▼ Blättern · B Zurück", "▲▼ Scroll · B Back") \
     X(SysInfo, "Systeminfo", "System info") \

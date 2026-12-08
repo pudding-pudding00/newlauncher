@@ -35,7 +35,7 @@ void AboutScene::onEnter() {
 
 void AboutScene::rebuild() {
     lines_.clear();
-    lines_.push_back("newlauncher " + version_);
+    lines_.push_back("Rivo " + version_);
     char buf[64];
     std::snprintf(buf, sizeof buf, tr(Str::AboutHttps), tr(https_ ? Str::On : Str::Off));
     lines_.emplace_back(buf);

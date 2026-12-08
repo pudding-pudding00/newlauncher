@@ -49,7 +49,7 @@ struct RemoteRequest {
 Result<RemoteRequest> parseRemoteLine(std::string_view line);
 // „a,b,one“ → Bits; nullopt bei leerem oder unbekanntem Namen.
 std::optional<u64> parseRemoteButtons(std::string_view names);
-// PUT darf nur Dateien unter <gerät>:/apps/newlauncher/ und unter dataRoot/ schreiben (kein „..“, kein „\“).
+// PUT darf nur Dateien unter <gerät>:/apps/rivo/ und unter dataRoot/ schreiben (kein „..“, kein „\“).
 bool remotePutAllowed(std::string_view path, std::string_view dataRoot);
 // WAD_PUT only allows .wad files under sd:/wad/, usb[N]:/wad/, or <dataRoot>/wad/ (never nand:, no traversal).
 bool remoteWadPutAllowed(std::string_view path, std::string_view dataRoot);

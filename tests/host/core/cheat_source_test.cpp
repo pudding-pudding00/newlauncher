@@ -36,8 +36,8 @@ TEST_CASE("cheatFetchTag und Pfade") {
     CHECK(cheatFetchTag(CheatFetchResult::NoCodes) == "nocodes");
     CHECK(cheatFetchTag(CheatFetchResult::Exists) == "exists");
     CHECK(cheatFetchTag(CheatFetchResult::NetError) == "neterror");
-    CHECK(cheatTxtPath("sd:/apps/newlauncher", "RMGP01") == "sd:/apps/newlauncher/codes/RMGP01.txt");
-    CHECK(cheatSelPath("sd:/apps/newlauncher", "RMGP01") == "sd:/apps/newlauncher/codes/RMGP01.sel");
+    CHECK(cheatTxtPath("sd:/apps/rivo", "RMGP01") == "sd:/apps/rivo/codes/RMGP01.txt");
+    CHECK(cheatSelPath("sd:/apps/rivo", "RMGP01") == "sd:/apps/rivo/codes/RMGP01.sel");
 }
 
 TEST_CASE("configFromIni: [cheats] source und [debug] cheat_url/cheat_fetch") {

@@ -73,7 +73,7 @@ def banner_sizes(u8: bytes) -> tuple[int, int, int]:
     return files[BANNER_FILES[0]], files[BANNER_FILES[1]], files[BANNER_FILES[2]]
 
 
-def build_imet_header(title: str = "newlauncher", sizes: tuple[int, int, int] = (0, 0, 0)) -> bytes:
+def build_imet_header(title: str = "Rivo", sizes: tuple[int, int, int] = (0, 0, 0)) -> bytes:
     """Build a valid 0x600-byte IMET banner header with UTF-16BE localized titles and MD5.
 
     sizes are the icon.bin, banner.bin and sound.bin sizes of the banner archive that follows the header.
@@ -106,7 +106,7 @@ def stage_channel(
     target: str,
     dol_path: Path,
     out_dir: Path,
-    title: str = "newlauncher",
+    title: str = "Rivo",
     banner_u8: Path | None = None,
 ) -> Path:
     """Stage UNLA channel contents (00000000.app + forwarder.dol + manifest.json) locally.
@@ -154,7 +154,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--dol", type=Path, required=True)
     p.add_argument("--banner", type=Path, required=True, help="banner U8 archive (meta/icon.bin, banner.bin, sound.bin)")
     p.add_argument("--out", type=Path, required=True)
-    p.add_argument("--title", default="newlauncher")
+    p.add_argument("--title", default="Rivo")
     args = p.parse_args(argv)
     try:
         manifest = stage_channel(args.target, args.dol, args.out, args.title, banner_u8=args.banner)

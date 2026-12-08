@@ -3,7 +3,7 @@
 namespace nl {
 
 std::vector<std::string> forwarderCandidates() {
-    return {"sd:/apps/newlauncher/boot.dol", "usb:/apps/newlauncher/boot.dol"};
+    return {"sd:/apps/rivo/boot.dol", "usb:/apps/rivo/boot.dol"};
 }
 
 std::vector<std::string> forwarderArgv(std::string_view dolPath) {

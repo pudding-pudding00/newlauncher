@@ -107,7 +107,7 @@ void onException(unsigned exid, PPCContext* ctx) {
         VIDEO_SetBlack(false);
         VIDEO_Flush();
         // Both languages: the console font has no umlauts, and the UI language may be unknown after a crash.
-        writeConsole("newlauncher ist abgestuerzt. / newlauncher crashed.\n\n");
+        writeConsole("rivo ist abgestuerzt. / rivo crashed.\n\n");
         writeConsole(g_report);
         writeConsole("\nRESET oder START: zurueck / RESET or START: return\n");
     }

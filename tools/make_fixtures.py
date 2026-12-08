@@ -2,7 +2,7 @@
 
     python tools/make_fixtures.py tests/fixtures/sd
 
-Nicht von diesem Skript erzeugt, sondern eingecheckt: newlauncher/music/tone.ogg (Musik-Smoke-Test, 3 s 440 Hz,
+Nicht von diesem Skript erzeugt, sondern eingecheckt: rivo/music/tone.ogg (Musik-Smoke-Test, 3 s 440 Hz,
 mono 32 kHz), einmalig erzeugt mit
     ffmpeg -f lavfi -i "sine=frequency=440:duration=3" -ac 1 -ar 32000 -c:a libvorbis -q:a 0 tone.ogg
 Daneben header_only.ogg: nur die beiden Kopfseiten von tone.ogg (granulepos 0), also gültiger Vorbis-Kopf ohne
@@ -100,14 +100,14 @@ def write(out: Path, rel: str, data: bytes | str) -> None:
 
 
 def main(out: Path) -> int:
-    write(out, "newlauncher/config.ini", CONFIG_INI)
-    write(out, "newlauncher/emulators.ini", EMULATORS_INI)
-    write(out, "newlauncher/n64_vc.ini", N64_VC_INI)
-    write(out, "newlauncher/favorites.ini",
+    write(out, "rivo/config.ini", CONFIG_INI)
+    write(out, "rivo/emulators.ini", EMULATORS_INI)
+    write(out, "rivo/n64_vc.ini", N64_VC_INI)
+    write(out, "rivo/favorites.ini",
           "[favorites]\nRMCP01\nnes/Super Mario Bros. (World).nes\nn64/gibts nicht.z64\n")
-    write(out, "newlauncher/history.ini",
+    write(out, "rivo/history.ini",
           "[history]\n1762700000 = n64/Super Mario 64 (Europe) (En,Fr,De).z64\n")
-    write_meta_bin(out / "newlauncher/cache/meta.bin", {
+    write_meta_bin(out / "rivo/cache/meta.bin", {
         "RMCP01": ("Mario Kart Wii", 2008, 4, "Rennspiel mit Lenkrad-Steuerung und Online-Modus."),
         "n64/super mario 64 (europe) (en,fr,de)": ("Super Mario 64", 1996, 1,
                                                     "Mario sucht im Schloss nach Power-Sternen."),
@@ -120,21 +120,21 @@ def main(out: Path) -> int:
     write(out, "games/Metroid Prime [GM8P01]/game.iso",
           gc_iso(bytes(disc_header("GM8P01", "Metroid Prime", wii=False)), [("opening.bnr", sample_bnr())]))
     # Kanal-Banner-Smoke (M18): content0 mit IMET, geladen über [debug] banner_file.
-    write(out, "newlauncher/fixtures/banner.app", channel_banner_app())
-    write(out, "newlauncher/fixtures/banner_big.app", big_banner_app())
-    write(out, "newlauncher/codes/GM8P01.txt", CHEATS_GM8P01)
-    write(out, "newlauncher/codes/GM8P01.sel", "Alle Raketen\n")  # M15 Task 6: GC-Smoke mit Cheats
-    write(out, "newlauncher/codes/RMGP01.txt", CHEATS_RMGP01)
-    write(out, "newlauncher/codes/RMGP01.sel", "Sternenbits\n")  # Name ohne Autor-Tag
-    write(out, "newlauncher/codes/RMGP01.wip", WIP_RMGP01)
+    write(out, "rivo/fixtures/banner.app", channel_banner_app())
+    write(out, "rivo/fixtures/banner_big.app", big_banner_app())
+    write(out, "rivo/codes/GM8P01.txt", CHEATS_GM8P01)
+    write(out, "rivo/codes/GM8P01.sel", "Alle Raketen\n")  # M15 Task 6: GC-Smoke mit Cheats
+    write(out, "rivo/codes/RMGP01.txt", CHEATS_RMGP01)
+    write(out, "rivo/codes/RMGP01.sel", "Sternenbits\n")  # Name ohne Autor-Tag
+    write(out, "rivo/codes/RMGP01.wip", WIP_RMGP01)
     write(out, "wbfs/Mario Kart Wii [RMCP01]/RMCP01.wbfs", wbfs_file("RMCP01", "MARIO KART WII"))
     write(out, "wbfs/Super Mario Galaxy [RMGP01]/RMGP01.iso",
           bytes(disc_header("RMGP01", "Super Mario Galaxy", wii=True)))
     write(out, "wbfs/Kaputt [XXXX01]/XXXX01.wbfs", bytes([0xAB]) * 1024)
     # Cover-Quellen (Spec 6.4): hochkant kleiner als 200×280, quadratisch größer, und eine kaputte PNG
-    write(out, "newlauncher/covers_src/nes/Super Mario Bros. (World).png", solid_png(128, 180, (220, 30, 30, 255)))
-    write(out, "newlauncher/covers_src/n64/Mario Kart 64 (Europe).png", solid_png(300, 300, (30, 60, 220, 255)))
-    write(out, "newlauncher/covers_src/gb/Tetris (World) (Rev 1).png", b"kein PNG, nur 40 Byte Testmuell!!!!!!!!!")
+    write(out, "rivo/covers_src/nes/Super Mario Bros. (World).png", solid_png(128, 180, (220, 30, 30, 255)))
+    write(out, "rivo/covers_src/n64/Mario Kart 64 (Europe).png", solid_png(300, 300, (30, 60, 220, 255)))
+    write(out, "rivo/covers_src/gb/Tetris (World) (Rev 1).png", b"kein PNG, nur 40 Byte Testmuell!!!!!!!!!")
     print(f"Fixtures geschrieben nach {out}")
     return 0
 

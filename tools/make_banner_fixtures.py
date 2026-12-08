@@ -222,8 +222,8 @@ def tpl(images: list) -> bytes:
 
 
 def sample_bnr() -> bytes:
-    en = ("Fixture", "NL", "Fixture Banner", "newlauncher", "Test banner made by make_banner_fixtures.py")
-    de = ("Fixture", "NL", "Fixture-Banner", "newlauncher", "Testbanner aus make_banner_fixtures.py")
+    en = ("Fixture", "NL", "Fixture Banner", "rivo", "Test banner made by make_banner_fixtures.py")
+    de = ("Fixture", "NL", "Fixture-Banner", "rivo", "Testbanner aus make_banner_fixtures.py")
     return gc_bnr([en, de, en, en, en, en])
 
 

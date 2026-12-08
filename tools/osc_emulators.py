@@ -3,7 +3,7 @@ src/core/emu_catalog.cpp und emu_install.cpp).
 
 Gleiche Regeln wie im Launcher: Liste listv036.txt, ZIP-Größe muss stimmen, sichere Pfade, CRC beim
 Entpacken; Dateien unter apps/ werden ersetzt, alle anderen nur angelegt, wenn sie fehlen; boot.dol
-zuletzt; Stand in newlauncher/emulators_installed.ini im selben Format.
+zuletzt; Stand in rivo/emulators_installed.ini im selben Format.
 """
 
 from __future__ import annotations
@@ -17,9 +17,9 @@ from typing import Callable, NamedTuple
 from urllib.request import urlopen
 
 DEFAULT_REPO = "https://hbb1.oscwii.org/hbb"  # M11: Liste über HTTPS identisch (2026-11-11)
-INSTALLED_INI = "newlauncher/emulators_installed.ini"
-STAGE_DIR = "newlauncher/tmp"
-_INI_HEADER = "; von newlauncher geschrieben (Spec 6.9)\n"
+INSTALLED_INI = "rivo/emulators_installed.ini"
+STAGE_DIR = "rivo/tmp"
+_INI_HEADER = "; von rivo geschrieben (Spec 6.9)\n"
 _BLOCK_LINES = 7
 MAX_LIST_BYTES = 1024 * 1024  # wie kMaxOscListBytes in src/platform/emu_worker.hpp
 HTTP_TIMEOUT = 30
@@ -166,7 +166,7 @@ def _replace(staged: Path, dest: Path) -> None:
 
 def install_emulator(sd: Path, zip_path: Path, app: OscApp) -> int:
     """Installiert das geladene ZIP; gibt die Anzahl Dateien zurück. Bei EmuInstallError bleibt die Karte,
-    wie sie war (die Zwischenablage newlauncher/tmp wird geleert)."""
+    wie sie war (die Zwischenablage rivo/tmp wird geleert)."""
     if zip_path.stat().st_size != app.zip_size:
         raise EmuInstallError(f"{app.name}: ZIP-Größe {zip_path.stat().st_size} statt {app.zip_size}")
     stage = sd / STAGE_DIR / app.name

@@ -31,7 +31,7 @@ constexpr const char* kDefaultText =
     "dol = sd:/apps/nintendont/boot.dol\n";
 
 constexpr const char* kHeaderText =
-    "; newlauncher emulators.ini\n"
+    "; rivo emulators.ini\n"
     "; Leer lassen: Der Launcher erkennt Emulatoren in apps/ auf SD und USB selbst.\n"
     "; Leave empty: the launcher detects emulators in apps/ on SD and USB.\n"
     "; Eigener Pfad je Konsole / own path per console:\n"

@@ -1,4 +1,4 @@
-"""Lädt Retro-Boxarts von libretro-thumbnails nach <lib>/newlauncher/covers_src/<konsole>/<stamm>.png (Spec 6.4).
+"""Lädt Retro-Boxarts von libretro-thumbnails nach <lib>/rivo/covers_src/<konsole>/<stamm>.png (Spec 6.4).
 
 Wii/GC-Cover lädt der Launcher selbst über „Fehlende Cover laden“ (GameTDB). Die Umwandlung nach .tex passiert
 erst auf der Wii. Vorhandene PNGs bleiben, außer mit --force.
@@ -59,7 +59,7 @@ def main(argv: list[str] | None = None, fetch: Callable[[str], "bytes | None"] =
             if not rom.is_file() or rom.suffix.lower() not in exts:
                 continue
             stem = rom.name.rsplit(".", 1)[0]
-            target = args.lib / "newlauncher" / "covers_src" / console / f"{stem}.png"
+            target = args.lib / "rivo" / "covers_src" / console / f"{stem}.png"
             if target.is_file() and not args.force:
                 counts["vorhanden"] += 1
                 continue

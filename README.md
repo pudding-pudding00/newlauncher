@@ -1,9 +1,13 @@
-# newlauncher
+<p align="center">
+  <img src="assets/logo.png" alt="Rivo" width="480">
+</p>
 
-[![CI](https://github.com/pudding-pudding00/newlauncher/actions/workflows/build.yml/badge.svg)](https://github.com/pudding-pudding00/newlauncher/actions/workflows/build.yml)
+# Rivo
+
+[![CI](https://github.com/pudding-pudding00/rivo/actions/workflows/build.yml/badge.svg)](https://github.com/pudding-pudding00/rivo/actions/workflows/build.yml)
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](LICENSE)
 
-**A fast, Wii game launcher for homebrew and cIOS setups.** One library for Wii, GameCube, N64 and
+**A fast, modern Wii game launcher for homebrew and cIOS setups.** One library for Wii, GameCube, N64 and
 retro consoles, sorted by console generation.
 
 ## What it offers
@@ -16,9 +20,13 @@ retro consoles, sorted by console generation.
 - **Finding games:** favorites, recently played, A–Z jump bar and live search with an on-screen keyboard.
 - **Per-game settings and cheats:** start method, video, language and Gecko codes.
 - **Emulator management:** installs and updates emulators from the Open Shop Channel.
-- **Saves:** local backup and restore, and cloud sync with Google Drive, OneDrive or Dropbox
+- **Saves:** automatic deduplicated local backups (on startup and before game launch), one-click batch backup
+  of all saves, safe journaled restore, and cloud sync with Google Drive, OneDrive or Dropbox
   ([setup guide](docs/cloud-setup.md)).
-- **Comfort:** light and dark theme, background music, German and English UI, self-update.
+- **WAD Manager & file transfer:** install/uninstall WADs on EmuNAND or SysNAND with brick protection, full ISFS
+  NAND backup, built-in FTP file transfer and wiiload receiver.
+- **Comfort:** Wii-inspired light and dark themes, smooth scrolling, redesigned HOME menu, background music,
+  German and English UI, self-update.
 - **Modern HTTPS** (TLS 1.3, HTTP/2) through [libwiitls](https://github.com/pudding-pudding00/libwiitls).
 
 Hardware acceptance for the newer features is still in progress; see [docs/STATUS.md](docs/STATUS.md).
@@ -33,9 +41,8 @@ Hardware acceptance for the newer features is still in progress; see [docs/STATU
 ## Installing
 
 Stable versions (`vX.Y.Z`) are published on the
-[Releases page](https://github.com/pudding-pudding00/newlauncher/releases), and the newest one is what the launcher's
-self-update offers. Every merge into `main` also publishes a development build there as a pre-release (`dev-X.Y.N`).
-Unzip a release's ZIP to the SD
+[Releases page](https://github.com/pudding-pudding00/rivo/releases), and the newest one is what the launcher's
+self-update offers. Unzip a release's ZIP to the SD
 card, or load its `.dol` with wiiload. To build it yourself and copy it to the SD card (`E:` stands for the card's
 drive):
 
@@ -44,7 +51,7 @@ python tools/build_wii.py
 python tools/wii_deploy.py E:
 ```
 
-The deploy tool refuses a card without an `apps/` folder unless you add `--init`. Then start **newlauncher**
+The deploy tool refuses a card without an `apps/` folder unless you add `--init`. Then start **Rivo**
 from the Homebrew Channel. The [user guide](docs/user-guide.md) explains the folder layout, controls and
 settings.
 

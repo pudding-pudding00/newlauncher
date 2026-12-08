@@ -7,7 +7,7 @@ from pathlib import Path
 from dolphin import DEFAULT_USER_DIR, REPO_ROOT, sd_sync_dir, write_dev_config
 from wii_title import TEST_CHANNEL_ID, TEST_CHANNEL_NAMES, install_channel
 
-DEFAULT_DOL = REPO_ROOT / "build/wii/newlauncher.dol"
+DEFAULT_DOL = REPO_ROOT / "build/wii/rivo.dol"
 DIST_DIR = REPO_ROOT / "dist"
 FIXTURES_DIR = REPO_ROOT / "tests/fixtures/sd"
 ARGV_ECHO_DOL = REPO_ROOT / "build/wii/argv_echo.dol"
@@ -24,7 +24,7 @@ def deploy(dol: Path | None, sd_dir: Path, dist_dir: Path, fixtures_dir: Path | 
     shutil.copytree(dist_dir, sd_dir, dirs_exist_ok=True)
     if fixtures_dir is not None:
         # Jede Abnahme soll wirklich konvertieren und laden: alte .tex und Cover-Quellen weg.
-        for rel in ("newlauncher/cache/covers", "newlauncher/covers_src"):
+        for rel in ("rivo/cache/covers", "rivo/covers_src"):
             shutil.rmtree(sd_dir / rel, ignore_errors=True)
         shutil.copytree(fixtures_dir, sd_dir, dirs_exist_ok=True)
     if argv_echo.is_file():
@@ -32,7 +32,7 @@ def deploy(dol: Path | None, sd_dir: Path, dist_dir: Path, fixtures_dir: Path | 
         shutil.copy2(argv_echo, sd_dir / "apps/argv_echo/boot.dol")
         if wii_root is not None:
             install_channel(wii_root, TEST_CHANNEL_ID, TEST_CHANNEL_NAMES, argv_echo.read_bytes())
-    target = sd_dir / "apps/newlauncher"
+    target = sd_dir / "apps/rivo"
     target.mkdir(parents=True, exist_ok=True)
     if dol is not None:
         shutil.copy2(dol, target / "boot.dol")

@@ -22,7 +22,7 @@ namespace nl::platform {
 
 struct CloudSettings {
     std::string provider = "drive";  // drive | onedrive | dropbox
-    std::string dataDir;             // "<gerät>:/newlauncher"
+    std::string dataDir;             // "<gerät>:/rivo"
     OAuthEndpoints endpoints;        // des aktiven Anbieters
     std::string apiBase = "https://www.googleapis.com";
     std::string driveRevokeUrl;      // Widerruf alter Drive-Tokens nach dem Wechsel zu einem anderen Anbieter

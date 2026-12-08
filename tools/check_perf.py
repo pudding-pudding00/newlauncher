@@ -1,4 +1,4 @@
-"""Bewertet die NL_PERF-Zeilen aus sd:/newlauncher/log.txt gegen die Budgets aus Spec §7 (M7).
+"""Bewertet die NL_PERF-Zeilen aus sd:/rivo/log.txt gegen die Budgets aus Spec §7 (M7).
 
     python tools/check_perf.py <log.txt> [<weitere log.txt> ...]
 

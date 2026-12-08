@@ -18,12 +18,12 @@ import dev_release  # noqa: E402
 
 class ProjectVersionTest(unittest.TestCase):
     def test_reads_the_cmake_project_version(self):
-        text = "cmake_minimum_required(VERSION 3.20)\nproject(newlauncher VERSION 0.1.0 LANGUAGES C CXX)\n"
+        text = "cmake_minimum_required(VERSION 3.20)\nproject(rivo VERSION 0.1.0 LANGUAGES C CXX)\n"
         self.assertEqual(dev_release.project_version(text), (0, 1, 0))
 
     def test_cmake_lists_without_a_version_is_an_error(self):
         with self.assertRaises(ValueError):
-            dev_release.project_version("project(newlauncher LANGUAGES C CXX)\n")
+            dev_release.project_version("project(rivo LANGUAGES C CXX)\n")
 
     def test_matches_the_repository(self):
         # release.yml and make_release.py read the same line; the parser must understand the real file.
@@ -87,7 +87,7 @@ class RepositoryTest(unittest.TestCase):
 
     def commit_version(self, version, message):
         cmake = self.root / "CMakeLists.txt"
-        cmake.write_text(f"cmake_minimum_required(VERSION 3.20)\nproject(newlauncher VERSION {version} LANGUAGES C)\n",
+        cmake.write_text(f"cmake_minimum_required(VERSION 3.20)\nproject(rivo VERSION {version} LANGUAGES C)\n",
                          encoding="utf-8")
         self.git("add", "CMakeLists.txt")
         self.git("commit", "-q", "-m", message)
@@ -120,22 +120,22 @@ class RepositoryTest(unittest.TestCase):
         self.assertEqual(out.getvalue(), "0.0.3\n")
 
     def test_cli_fails_without_a_project_version(self):
-        (self.root / "CMakeLists.txt").write_text("project(newlauncher LANGUAGES C)\n", encoding="utf-8")
+        (self.root / "CMakeLists.txt").write_text("project(rivo LANGUAGES C)\n", encoding="utf-8")
         self.git("commit", "-q", "-am", "no version")
         with contextlib.redirect_stderr(io.StringIO()) as err, contextlib.redirect_stdout(io.StringIO()):
             rc = dev_release.main(["next-version", "--root", str(self.root)])
         self.assertEqual(rc, 2)
-        self.assertIn("no project(newlauncher VERSION", err.getvalue())
+        self.assertIn("no project(rivo VERSION", err.getvalue())
 
 
 class PackageVersionTest(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.dir = Path(self._tmp.name)
-        self.zip_path = self.dir / "newlauncher-0.0.3.zip"
+        self.zip_path = self.dir / "rivo-0.0.3.zip"
         with zipfile.ZipFile(self.zip_path, "w") as z:
-            z.writestr("apps/newlauncher/meta.xml", '<app version="1">\n  <version>0.0.3</version>\n</app>\n')
-            z.writestr("apps/newlauncher/boot.dol", b"DOL")
+            z.writestr("apps/rivo/meta.xml", '<app version="1">\n  <version>0.0.3</version>\n</app>\n')
+            z.writestr("apps/rivo/boot.dol", b"DOL")
 
     def tearDown(self):
         self._tmp.cleanup()
@@ -146,7 +146,7 @@ class PackageVersionTest(unittest.TestCase):
     def test_package_without_meta_xml_has_no_version(self):
         bare = self.dir / "bare.zip"
         with zipfile.ZipFile(bare, "w") as z:
-            z.writestr("apps/newlauncher/boot.dol", b"DOL")
+            z.writestr("apps/rivo/boot.dol", b"DOL")
         self.assertIsNone(dev_release.package_version(bare))
 
     def test_cli_check_package_accepts_the_matching_version(self):

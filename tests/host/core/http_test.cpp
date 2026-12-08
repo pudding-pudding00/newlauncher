@@ -62,7 +62,7 @@ TEST_CASE("buildGetRequest: Standardport je Schema ohne Angabe im Host") {
 TEST_CASE("buildGetRequest") {
     const Url u{"art.gametdb.com", 80, "/wii/cover/EN/RMCP01.png"};
     CHECK(buildGetRequest(u) ==
-          "GET /wii/cover/EN/RMCP01.png HTTP/1.1\r\nHost: art.gametdb.com\r\nUser-Agent: newlauncher\r\n"
+          "GET /wii/cover/EN/RMCP01.png HTTP/1.1\r\nHost: art.gametdb.com\r\nUser-Agent: rivo\r\n"
           "Connection: close\r\n\r\n");
     CHECK(buildGetRequest({"h", 8123, "/"}).find("Host: h:8123\r\n") != std::string::npos);
 }

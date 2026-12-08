@@ -87,7 +87,7 @@ std::string formatUrl(const Url& url) {
 std::string buildGetRequest(const Url& url) {
     std::string r = "GET " + url.path + " HTTP/1.1\r\nHost: " + url.host;
     if (url.port != (url.tls ? 443 : 80)) r += ":" + std::to_string(url.port);
-    r += "\r\nUser-Agent: newlauncher\r\nConnection: close\r\n\r\n";
+    r += "\r\nUser-Agent: rivo\r\nConnection: close\r\n\r\n";
     return r;
 }
 

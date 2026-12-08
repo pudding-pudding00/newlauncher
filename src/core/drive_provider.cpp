@@ -12,7 +12,7 @@ namespace nl {
 
 namespace {
 
-constexpr std::string_view kFolderName = "newlauncher";
+constexpr std::string_view kFolderName = "rivo";
 constexpr std::string_view kFolderMime = "application/vnd.google-apps.folder";
 constexpr std::string_view kFileFields = "fields=id,version,size,appProperties";
 constexpr std::string_view kBoundary = "nl-save-7f3a9c2e5b18d604";

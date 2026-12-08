@@ -57,7 +57,7 @@ PAIR_TOKEN = "5e0c1a2b3d4f60718293a4b5c6d7e8f9"  # [debug] cloud_pair_token: fes
 PAIR_PORT = 4301
 WRONG_CODE = "WRONG-code_0"
 PAIRTWICE_DELAY_S = 3.0  # Code-Tausch verzögert: die Seite lebt beim zweiten POST noch
-CLOUD_REL = "newlauncher/cloud"
+CLOUD_REL = "rivo/cloud"
 SESSION_STARTED = 1700000000
 CLOUD_SAVED = 1700000500
 
@@ -115,7 +115,7 @@ def provider_of(fake: cloud_fake.FakeDrive) -> str:
 
 def cloud_hash(fake: cloud_fake.FakeDrive, name: str) -> tuple[str | None, str | None]:
     """(hash, unit) der Meta im Fake: Drive aus appProperties, OneDrive aus der description (ohne Einheit),
-    Dropbox (ohne Metadaten-Feld) aus newlauncher-save.ini im ZIP."""
+    Dropbox (ohne Metadaten-Feld) aus rivo-save.ini im ZIP."""
     if isinstance(fake, cloud_fake.FakeDropbox):
         data = fake.file_bytes(name.removesuffix(".zip"))
         if data is None:
@@ -170,7 +170,7 @@ def prepare(step: str, fake: cloud_fake.FakeDrive, user_dir: Path) -> CloudPlan:
 
     fx = save_smoke.fixture("gb", user_dir)
     plan.unit = rom_unit(fx.key)
-    save_smoke._add_gb_save_dir(sd / "newlauncher/emulators.ini", fx.launcher_dir)
+    save_smoke._add_gb_save_dir(sd / "rivo/emulators.ini", fx.launcher_dir)
     fx.host_dir.mkdir(parents=True, exist_ok=True)
     local = fx.host_dir / fx.file_name
     local.unlink(missing_ok=True)

@@ -28,8 +28,8 @@ STEPS = ("backup", "restore", "recover")
 BYTES_A = b"NLSMOKE-A " * 50 + bytes(range(256))
 BYTES_B = b"NLSMOKE-B " * 30
 EXTRA_NAME = "nlextra.bin"  # NAND-Namen haben höchstens 12 Zeichen
-META_NAME = "newlauncher-save.ini"
-SAVES_REL = "newlauncher/saves"
+META_NAME = "rivo-save.ini"
+SAVES_REL = "rivo/saves"
 JOURNAL_REL = SAVES_REL + "/restore.ini"
 STATE_DIR = "save_smoke"  # im Dev-User: aufgehobene Sicherung je Fixture
 
@@ -133,7 +133,7 @@ def prepare(fx: SaveFixture, step: str, user_dir: Path) -> SavePlan:
     sd = sd_sync_dir(user_dir)
     plan = SavePlan()
     if fx.name == "gb":
-        _add_gb_save_dir(sd / "newlauncher/emulators.ini", fx.launcher_dir)
+        _add_gb_save_dir(sd / "rivo/emulators.ini", fx.launcher_dir)
     if fx.name == "emunand":
         plan.emunand = True
         plan.config_append = "[wii]\nsave = emu\n"

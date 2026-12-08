@@ -60,13 +60,13 @@ class DeployTest(unittest.TestCase):
         self.tmp = Path(self._tmp.name)
         self.sd = self.tmp / "sd"
         self.sd.mkdir()
-        self.dol = self.tmp / "newlauncher.dol"
+        self.dol = self.tmp / "rivo.dol"
         self.dol.write_bytes(b"DOL")
         self.dist = self.tmp / "dist"
-        (self.dist / "apps/newlauncher").mkdir(parents=True)
-        (self.dist / "apps/newlauncher/meta.xml").write_text("<app/>", encoding="utf-8")
-        (self.dist / "newlauncher").mkdir()
-        (self.dist / "newlauncher/config.ini").write_text("[ui]\nmusic = 1\n", encoding="utf-8")
+        (self.dist / "apps/rivo").mkdir(parents=True)
+        (self.dist / "apps/rivo/meta.xml").write_text("<app/>", encoding="utf-8")
+        (self.dist / "rivo").mkdir()
+        (self.dist / "rivo/config.ini").write_text("[ui]\nmusic = 1\n", encoding="utf-8")
         self.patches = [mock.patch("wii_deploy.DIST_DIR", self.dist),
                         mock.patch("wii_deploy.ARGV_ECHO_DOL", self.tmp / "argv_echo.dol")]
         for p in self.patches:
@@ -79,21 +79,21 @@ class DeployTest(unittest.TestCase):
 
     def test_release_keeps_user_config(self):
         (self.sd / "apps").mkdir()
-        cfg = self.sd / "newlauncher/config.ini"
+        cfg = self.sd / "rivo/config.ini"
         cfg.parent.mkdir()
         cfg.write_bytes(b"[ui]\r\nmusic = 0\r\n")
-        (self.sd / "newlauncher/favorites.ini").write_bytes(b"x")
+        (self.sd / "rivo/favorites.ini").write_bytes(b"x")
         deploy_release(self.sd, self.dol, init=False)
         self.assertEqual(cfg.read_bytes(), b"[ui]\r\nmusic = 0\r\n")
-        self.assertEqual((self.sd / "newlauncher/favorites.ini").read_bytes(), b"x")
-        self.assertEqual((self.sd / "apps/newlauncher/boot.dol").read_bytes(), b"DOL")
-        self.assertTrue((self.sd / "apps/newlauncher/meta.xml").is_file())
-        self.assertIn("GNU GENERAL PUBLIC LICENSE", (self.sd / "apps/newlauncher/LICENSE.txt").read_text(encoding="utf-8"))
-        self.assertIn("Apache License", (self.sd / "apps/newlauncher/THIRD_PARTY.txt").read_text(encoding="utf-8"))
+        self.assertEqual((self.sd / "rivo/favorites.ini").read_bytes(), b"x")
+        self.assertEqual((self.sd / "apps/rivo/boot.dol").read_bytes(), b"DOL")
+        self.assertTrue((self.sd / "apps/rivo/meta.xml").is_file())
+        self.assertIn("GNU GENERAL PUBLIC LICENSE", (self.sd / "apps/rivo/LICENSE.txt").read_text(encoding="utf-8"))
+        self.assertIn("Apache License", (self.sd / "apps/rivo/THIRD_PARTY.txt").read_text(encoding="utf-8"))
 
     def test_release_creates_missing_config(self):
         deploy_release(self.sd, self.dol, init=True)
-        self.assertEqual((self.sd / "newlauncher/config.ini").read_text(encoding="utf-8"), "[ui]\nmusic = 1\n")
+        self.assertEqual((self.sd / "rivo/config.ini").read_text(encoding="utf-8"), "[ui]\nmusic = 1\n")
 
     def test_release_copies_argv_echo_if_built(self):
         (self.tmp / "argv_echo.dol").write_bytes(b"ECHO")
@@ -113,7 +113,7 @@ class DeployTest(unittest.TestCase):
             deploy_release(self.tmp / "X", self.dol, init=True)
 
     def test_set_perf(self):
-        cfg = self.sd / "newlauncher/config.ini"
+        cfg = self.sd / "rivo/config.ini"
         cfg.parent.mkdir()
         cfg.write_bytes(b"; Nutzer\r\n[ui]\r\nmusic = 0\r\n")
         set_perf(self.sd, True)
@@ -123,12 +123,12 @@ class DeployTest(unittest.TestCase):
 
     def test_set_perf_creates_config(self):
         set_perf(self.sd, False)
-        self.assertFalse((self.sd / "newlauncher/config.ini").exists())
+        self.assertFalse((self.sd / "rivo/config.ini").exists())
         set_perf(self.sd, True)
-        self.assertEqual((self.sd / "newlauncher/config.ini").read_text(encoding="utf-8"), "[debug]\nperf = 1\n")
+        self.assertEqual((self.sd / "rivo/config.ini").read_text(encoding="utf-8"), "[debug]\nperf = 1\n")
 
     def test_selftest_refuses_card_with_library(self):
-        for name in ("wbfs", "games", "roms", "newlauncher"):
+        for name in ("wbfs", "games", "roms", "rivo"):
             with self.subTest(name=name):
                 (self.sd / name).mkdir()
                 (self.sd / name / "keep").write_bytes(b"k")
@@ -143,11 +143,11 @@ class DeployTest(unittest.TestCase):
         got = files(self.sd)
         self.assertIn("apps/nl_selftest/boot.dol", got)
         meta = (self.sd / "apps/nl_selftest/meta.xml").read_text(encoding="utf-8")
-        self.assertIn("<name>newlauncher Selbsttest</name>", meta)
+        self.assertIn("<name>Rivo Selbsttest</name>", meta)
         self.assertIn("<ahb_access/>", meta)
         self.assertTrue(any(f.startswith("wbfs/Mario Kart Wii [RMCP01]/") for f in got))
-        self.assertIn("newlauncher/config.ini", got)
-        self.assertNotIn("apps/newlauncher/boot.dol", got)
+        self.assertIn("rivo/config.ini", got)
+        self.assertNotIn("apps/rivo/boot.dol", got)
 
     def test_wiiload_sets_env(self):
         with mock.patch("wii_deploy.subprocess.run") as run:
@@ -159,18 +159,18 @@ class DeployTest(unittest.TestCase):
         self.assertEqual(kwargs["env"]["WIILOAD"], "tcp:1.2.3.4")
 
     def test_release_refuses_full_card_before_copy(self):
-        (self.sd / "apps/newlauncher").mkdir(parents=True)
-        (self.sd / "apps/newlauncher/boot.dol").write_bytes(b"OLD")
+        (self.sd / "apps/rivo").mkdir(parents=True)
+        (self.sd / "apps/rivo/boot.dol").write_bytes(b"OLD")
         with mock.patch("wii_deploy.shutil.disk_usage", return_value=mock.Mock(free=2)):
             with self.assertRaises(DeployError) as ctx:
                 deploy_release(self.sd, self.dol, init=False)
         self.assertIn("Platz", str(ctx.exception))
-        self.assertEqual(files(self.sd), {"apps/newlauncher/boot.dol"})
-        self.assertEqual((self.sd / "apps/newlauncher/boot.dol").read_bytes(), b"OLD")
+        self.assertEqual(files(self.sd), {"apps/rivo/boot.dol"})
+        self.assertEqual((self.sd / "apps/rivo/boot.dol").read_bytes(), b"OLD")
 
     def test_release_keeps_old_dol_when_copy_fails(self):
-        (self.sd / "apps/newlauncher").mkdir(parents=True)
-        (self.sd / "apps/newlauncher/boot.dol").write_bytes(b"OLD")
+        (self.sd / "apps/rivo").mkdir(parents=True)
+        (self.sd / "apps/rivo/boot.dol").write_bytes(b"OLD")
         real = __import__("shutil").copy2
 
         def failing(src, dst, *a, **kw):
@@ -181,8 +181,8 @@ class DeployTest(unittest.TestCase):
         with mock.patch("wii_deploy.shutil.copy2", side_effect=failing):
             with self.assertRaises(OSError):
                 deploy_release(self.sd, self.dol, init=False)
-        self.assertEqual((self.sd / "apps/newlauncher/boot.dol").read_bytes(), b"OLD")
-        self.assertEqual(files(self.sd), {"apps/newlauncher/boot.dol"})
+        self.assertEqual((self.sd / "apps/rivo/boot.dol").read_bytes(), b"OLD")
+        self.assertEqual(files(self.sd), {"apps/rivo/boot.dol"})
 
     def test_cli_wiiload_refuses_selftest(self):
         selftest_dol = self.tmp / "nl_selftest.dol"
@@ -198,10 +198,10 @@ class DeployTest(unittest.TestCase):
     def test_cli_error_exit_2(self):
         self.assertEqual(main([str(self.sd), "--dol", str(self.dol)]), 2)  # kein apps/, kein --init
         self.assertEqual(main([str(self.sd), "--init", "--dol", str(self.dol), "--perf", "on"]), 0)
-        self.assertIn("perf = 1", (self.sd / "newlauncher/config.ini").read_text(encoding="utf-8"))
+        self.assertIn("perf = 1", (self.sd / "rivo/config.ini").read_text(encoding="utf-8"))
 
     def test_cli_remote_on_off_keeps_user_settings(self):
-        cfg = self.sd / "newlauncher/config.ini"
+        cfg = self.sd / "rivo/config.ini"
         cfg.parent.mkdir(parents=True)
         cfg.write_text("[ui]\nmusic = 0\n[debug]\nperf = 1\n", encoding="utf-8")
         self.assertEqual(main([str(self.sd), "--init", "--dol", str(self.dol), "--remote", "on"]), 0)
@@ -255,7 +255,7 @@ class EmulatorsCliTest(unittest.TestCase):
         self.assertEqual(self._main("fceugx", "--yes"), 0)
         self.assertEqual((self.sd / "apps/fceugx/boot.dol").read_bytes(), b"FCE")
         self.assertIn("[fceugx]\ntimestamp = 1793664000\nversion = 4.0.4\n",
-                      (self.sd / "newlauncher/emulators_installed.ini").read_text(encoding="utf-8"))
+                      (self.sd / "rivo/emulators_installed.ini").read_text(encoding="utf-8"))
         self.urls.clear()
         self.assertEqual(self._main("fceugx", "--yes"), 0)  # aktuell: kein ZIP-Download
         self.assertEqual(self.urls, ["http://repo.test/hbb/listv036.txt"])

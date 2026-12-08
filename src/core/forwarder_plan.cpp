@@ -37,6 +37,16 @@ bool hasForwarderFlag(int argc, const char* const* argv) {
     return false;
 }
 
+bool needsPriiloaderMigration(FileSystem& nandFs, std::span<const u8> forwarderDol) {
+    if (forwarderDol.empty()) return false;
+    const auto existing = nandFs.readAll(kPriiloaderMainBin, kMaxPriiloaderDolBytes);
+    if (!existing.isOk()) return false;
+    const std::vector<u8>& cur = existing.value();
+    if (cur.size() == forwarderDol.size() && std::memcmp(cur.data(), forwarderDol.data(), cur.size()) == 0)
+        return false;
+    return containsAscii(cur, "NL_READY") && containsAscii(cur, "NL_SCENE");
+}
+
 PriiloaderMigrateOutcome migratePriiloaderToForwarder(FileSystem& nandFs, std::span<const u8> forwarderDol) {
     if (forwarderDol.empty()) return PriiloaderMigrateOutcome::NotApplicable;
     const auto existing = nandFs.readAll(kPriiloaderMainBin, kMaxPriiloaderDolBytes);

@@ -2735,6 +2735,7 @@ int main(int argc, char** argv) {
 #ifndef NL_SELFTEST
     bool coverAutoRan = false;  // M21: automatischer Cover-Lauf in dieser Sitzung gestartet
     bool saveAutoRan = false;   // automatic background save backup of recent games once per session
+    bool priiloaderCheckRan = false;  // once per session: check if Priiloader has a stale Rivo DOL
     bool wifiProbeStarted = false;
 #endif
     bool running = true;
@@ -3985,6 +3986,19 @@ int main(int argc, char** argv) {
                 if (choiceDialog.picked() == 0 && startSaveRestore(savesRestoreName)) markSavesBusy();
                 savesRestoreName.clear();
                 break;
+            case nl::ui::AppCommand::ConfirmPriiloaderMigrate: {
+                nl::log::line("NL_CMD %s %d", nl::ui::appCommandName(cmd), choiceDialog.picked());
+                if (choiceDialog.picked() == 0 && ensureNand()) {
+                    const nl::PriiloaderMigrateOutcome mo = nl::migratePriiloaderToForwarder(
+                        nandFs, std::span<const u8>(forwarder_dol, static_cast<std::size_t>(forwarder_dol_size)));
+                    nl::log::line("NL_PRIILOADER_MIGRATE %s", nl::priiloaderMigrateName(mo));
+                    const bool ok = mo == nl::PriiloaderMigrateOutcome::Migrated ||
+                                    mo == nl::PriiloaderMigrateOutcome::AlreadyForwarder;
+                    mainScene.showToast(
+                        nl::ui::tr(ok ? nl::ui::Str::PriiloaderMigrateOk : nl::ui::Str::PriiloaderMigrateFail));
+                }
+                break;
+            }
             case nl::ui::AppCommand::DeleteBackup: {
                 nl::log::line("NL_CMD %s", nl::ui::appCommandName(cmd));
                 const int i = savesScene.selectedBackup();
@@ -4474,6 +4488,24 @@ int main(int argc, char** argv) {
             const auto recentSpan = store.recent();
             std::vector<const nl::Game*> recent(recentSpan.begin(), recentSpan.end());
             if (!recent.empty()) (void)saveWorker.startBackupAll(makeSaveBatchCollector(std::move(recent), 3), true);
+        }
+        // Once per session on boot: if Priiloader still has a stale direct copy of Rivo's boot.dol
+        // instead of the forwarder, prompt the user to migrate it so updates persist across reboots.
+        if (!priiloaderCheckRan && readyReported && !worker.running() && scenes.top() == &mainScene &&
+            !restartPending && !cloudGate && config.debugSaveBackup.empty() && config.debugSaveRestore.empty() &&
+            config.debugCloudSync.empty() && !config.debugCloudSyncAll && config.debugOptionSet.empty()) {
+            priiloaderCheckRan = true;
+            if (ensureNand() &&
+                nl::needsPriiloaderMigration(
+                    nandFs, std::span<const u8>(forwarder_dol, static_cast<std::size_t>(forwarder_dol_size)))) {
+                nl::log::line("NL_PRIILOADER_PROMPT");
+                const char* const buttons[] = {nl::ui::tr(nl::ui::Str::PriiloaderMigrateBtn),
+                                               nl::ui::tr(nl::ui::Str::SavesCancel)};
+                choiceDialog.open(nl::ui::tr(nl::ui::Str::PriiloaderMigrateTitle),
+                                  nl::ui::tr(nl::ui::Str::PriiloaderMigrateBody), buttons,
+                                  nl::ui::AppCommand::ConfirmPriiloaderMigrate, 0);
+                scenes.push(&choiceDialog);
+            }
         }
 #endif
 #ifdef NL_SELFTEST

@@ -542,7 +542,16 @@
       "No other homebrew apps found in sd:/apps or usb:/apps.") \
     X(HomebrewHelp, "▲▼ Auswählen · A Starten · B Zurück", "▲▼ Select · A Launch · B Back") \
     X(HomebrewLaunchFailed, "Homebrew-Start fehlgeschlagen: %s", "Homebrew launch failed: %s") \
-    X(HomebrewBy, "von %s", "by %s")
+    X(HomebrewBy, "von %s", "by %s") \
+    X(PriiloaderMigrateTitle, "Priiloader aktualisieren", "Update Priiloader") \
+    X(PriiloaderMigrateBody, \
+      "Im Priiloader ist noch eine alte Rivo-Datei statt des Forwarders installiert.\n" \
+      "Jetzt auf den Forwarder umstellen, damit Updates nach dem Neustart aktiv bleiben?", \
+      "Priiloader still has an old Rivo DOL installed instead of the forwarder.\n" \
+      "Switch to the forwarder now so updates persist across reboots?") \
+    X(PriiloaderMigrateBtn, "Aktualisieren", "Update") \
+    X(PriiloaderMigrateOk, "Priiloader auf Forwarder umgestellt.", "Priiloader updated to forwarder.") \
+    X(PriiloaderMigrateFail, "Priiloader konnte nicht aktualisiert werden.", "Could not update Priiloader.")
 // clang-format on
 
 namespace nl::ui {

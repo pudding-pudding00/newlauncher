@@ -23,6 +23,9 @@ std::vector<std::string> forwarderCandidates();
 std::vector<std::string> forwarderArgv(std::string_view dolPath);
 bool hasForwarderFlag(int argc, const char* const* argv);
 
+// Returns true when Priiloader's main.bin on NAND is a stale direct copy of Rivo's boot.dol (not yet the forwarder).
+bool needsPriiloaderMigration(FileSystem& nandFs, std::span<const u8> forwarderDol);
+
 // If Priiloader's installed file on NAND is a direct copy of Rivo's boot.dol, replace it with the embedded
 // forwarder DOL so future self-updates automatically take effect across reboots.
 PriiloaderMigrateOutcome migratePriiloaderToForwarder(FileSystem& nandFs, std::span<const u8> forwarderDol);

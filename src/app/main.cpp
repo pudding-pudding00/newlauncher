@@ -2497,22 +2497,26 @@ int main(int argc, char** argv) {
         for (const auto& [name, r] : emu.takeResults()) emuScene.setError(name, r.error);
         if (finished == EmuJob::SelfUpdate) {
             const nl::SelfUpdateResult r = emu.takeSelfUpdate().value_or(nl::SelfUpdateResult{});
-            auto maybeMigratePriiloader = [&]() {
+            auto maybeMigratePriiloader = [&](bool preferInstalled) {
                 if (!ensureNand()) return;
+                std::vector<u8> externalFwd = preferInstalled ? nl::loadExternalForwarderDol(fs) : std::vector<u8>{};
+                const std::span<const u8> fwdSpan =
+                    !externalFwd.empty()
+                        ? std::span<const u8>(externalFwd)
+                        : std::span<const u8>(forwarder_dol, static_cast<std::size_t>(forwarder_dol_size));
                 std::string err;
-                const nl::PriiloaderMigrateOutcome mo = nl::migratePriiloaderToForwarder(
-                    nandFs, std::span<const u8>(forwarder_dol, static_cast<std::size_t>(forwarder_dol_size)), &err);
-                nl::log::line("NL_PRIILOADER_MIGRATE %s%s%s", nl::priiloaderMigrateName(mo), err.empty() ? "" : " ",
-                              err.c_str());
+                const nl::PriiloaderMigrateOutcome mo = nl::migratePriiloaderToForwarder(nandFs, fwdSpan, &err);
+                nl::log::line("NL_PRIILOADER_MIGRATE %s src=%s%s%s", nl::priiloaderMigrateName(mo),
+                              !externalFwd.empty() ? "zip" : "embedded", err.empty() ? "" : " ", err.c_str());
             };
             char text[256];
             switch (r.outcome) {
                 case nl::SelfUpdateOutcome::UpToDate:
-                    maybeMigratePriiloader();
+                    maybeMigratePriiloader(false);
                     std::snprintf(text, sizeof text, nl::ui::tr(nl::ui::Str::UpdateCurrent), NL_VERSION);
                     break;
                 case nl::SelfUpdateOutcome::Installed:
-                    maybeMigratePriiloader();
+                    maybeMigratePriiloader(true);
                     std::snprintf(text, sizeof text, nl::ui::tr(nl::ui::Str::UpdateInstalled), r.version.c_str());
                     restartPending = true;
                     break;
@@ -4491,22 +4495,30 @@ int main(int argc, char** argv) {
             std::vector<const nl::Game*> recent(recentSpan.begin(), recentSpan.end());
             if (!recent.empty()) (void)saveWorker.startBackupAll(makeSaveBatchCollector(std::move(recent), 3), true);
         }
-        // Once per session on boot: if Priiloader still has a stale direct copy of Rivo's boot.dol
-        // instead of the forwarder, prompt the user to migrate it so updates persist across reboots.
+        // Once per session on boot: silently upgrade an older Rivo forwarder in Priiloader, or prompt once
+        // if Priiloader still has a stale direct copy of Rivo's boot.dol.
         if (!priiloaderCheckRan && readyReported && !worker.running() && scenes.top() == &mainScene &&
             !restartPending && !cloudGate && config.debugSaveBackup.empty() && config.debugSaveRestore.empty() &&
             config.debugCloudSync.empty() && !config.debugCloudSyncAll && config.debugOptionSet.empty()) {
             priiloaderCheckRan = true;
-            if (ensureNand() &&
-                nl::needsPriiloaderMigration(
-                    nandFs, std::span<const u8>(forwarder_dol, static_cast<std::size_t>(forwarder_dol_size)))) {
-                nl::log::line("NL_PRIILOADER_PROMPT");
-                const char* const buttons[] = {nl::ui::tr(nl::ui::Str::PriiloaderMigrateBtn),
-                                               nl::ui::tr(nl::ui::Str::SavesCancel)};
-                choiceDialog.open(nl::ui::tr(nl::ui::Str::PriiloaderMigrateTitle),
-                                  nl::ui::tr(nl::ui::Str::PriiloaderMigrateBody), buttons,
-                                  nl::ui::AppCommand::ConfirmPriiloaderMigrate, 0);
-                scenes.push(&choiceDialog);
+            if (ensureNand()) {
+                const std::span<const u8> embeddedFwd(forwarder_dol, static_cast<std::size_t>(forwarder_dol_size));
+                const nl::PriiloaderMigrationKind kind = nl::checkPriiloaderMigration(nandFs, embeddedFwd);
+                if (kind == nl::PriiloaderMigrationKind::OutdatedForwarder) {
+                    std::string err;
+                    const nl::PriiloaderMigrateOutcome mo =
+                        nl::migratePriiloaderToForwarder(nandFs, embeddedFwd, &err);
+                    nl::log::line("NL_PRIILOADER_AUTO %s%s%s", nl::priiloaderMigrateName(mo), err.empty() ? "" : " ",
+                                  err.c_str());
+                } else if (kind == nl::PriiloaderMigrationKind::StaleRivoDol) {
+                    nl::log::line("NL_PRIILOADER_PROMPT");
+                    const char* const buttons[] = {nl::ui::tr(nl::ui::Str::PriiloaderMigrateBtn),
+                                                   nl::ui::tr(nl::ui::Str::SavesCancel)};
+                    choiceDialog.open(nl::ui::tr(nl::ui::Str::PriiloaderMigrateTitle),
+                                      nl::ui::tr(nl::ui::Str::PriiloaderMigrateBody), buttons,
+                                      nl::ui::AppCommand::ConfirmPriiloaderMigrate, 0);
+                    scenes.push(&choiceDialog);
+                }
             }
         }
 #endif

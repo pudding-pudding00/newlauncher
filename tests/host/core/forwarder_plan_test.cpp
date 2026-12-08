@@ -1,5 +1,7 @@
 #include <doctest/doctest.h>
 
+#include <cstring>
+
 #include "core/forwarder_plan.hpp"
 #include "core/wii_title.hpp"
 #include "support/mem_fs.hpp"
@@ -47,10 +49,12 @@ TEST_CASE("needsPriiloaderMigration and migratePriiloaderToForwarder detect stal
 
     test::MemFileSystem staleFs;
     staleFs.addFile(std::string(kPriiloaderMainBin), oldRivo);
+    CHECK(checkPriiloaderMigration(staleFs, fwd) == PriiloaderMigrationKind::StaleRivoDol);
     CHECK(needsPriiloaderMigration(staleFs, fwd));
     std::string err;
     CHECK(migratePriiloaderToForwarder(staleFs, fwd, &err) == PriiloaderMigrateOutcome::Migrated);
     CHECK(err.empty());
+    CHECK(checkPriiloaderMigration(staleFs, fwd) == PriiloaderMigrationKind::None);
     CHECK_FALSE(needsPriiloaderMigration(staleFs, fwd));
     CHECK(migratePriiloaderToForwarder(staleFs, fwd, &err) == PriiloaderMigrateOutcome::AlreadyForwarder);
 
@@ -59,17 +63,21 @@ TEST_CASE("needsPriiloaderMigration and migratePriiloaderToForwarder detect stal
                                    'F', 'W', 'D', '\0', 'r', 'i', 'v', 'o', ' ', '\0', 'f', 'o', 'r', 'w', 'a', 'r', 'd', 'e', 'r'};
     test::MemFileSystem splitLitFs;
     splitLitFs.addFile(std::string(kPriiloaderMainBin), splitLit);
+    CHECK(checkPriiloaderMigration(splitLitFs, fwd) == PriiloaderMigrationKind::None);
     CHECK_FALSE(needsPriiloaderMigration(splitLitFs, fwd));
     CHECK(migratePriiloaderToForwarder(splitLitFs, fwd, &err) == PriiloaderMigrateOutcome::OtherApp);
 
-    // An older Rivo forwarder (different bytes, carrying its real markers) must be upgraded to the new forwarder.
+    // An older Rivo forwarder (different bytes, carrying its real markers) must be classified as OutdatedForwarder
+    // so boot can upgrade it silently, and upgraded cleanly to AlreadyForwarder.
     const std::string oldFwdStr = "xx NL_FWD missing yy rivo forwarder (UNLA) zz";
     const std::vector<u8> oldRivoFwd(oldFwdStr.begin(), oldFwdStr.end());
     test::MemFileSystem oldRivoFwdFs;
     oldRivoFwdFs.addFile(std::string(kPriiloaderMainBin), oldRivoFwd);
+    CHECK(checkPriiloaderMigration(oldRivoFwdFs, fwd) == PriiloaderMigrationKind::OutdatedForwarder);
     CHECK(needsPriiloaderMigration(oldRivoFwdFs, fwd));
     CHECK(migratePriiloaderToForwarder(oldRivoFwdFs, fwd, &err) == PriiloaderMigrateOutcome::Migrated);
     CHECK(err.empty());
+    CHECK(checkPriiloaderMigration(oldRivoFwdFs, fwd) == PriiloaderMigrationKind::None);
     CHECK_FALSE(needsPriiloaderMigration(oldRivoFwdFs, fwd));
     CHECK(migratePriiloaderToForwarder(oldRivoFwdFs, fwd, &err) == PriiloaderMigrateOutcome::AlreadyForwarder);
 
@@ -91,4 +99,39 @@ TEST_CASE("needsPriiloaderMigration and migratePriiloaderToForwarder detect stal
     failFs.inner.addFile(std::string(kPriiloaderMainBin), oldRivo);
     CHECK(migratePriiloaderToForwarder(failFs, fwd, &err) == PriiloaderMigrateOutcome::Failed);
     CHECK(err == "SetAttr (-102)");
+}
+
+TEST_CASE("loadExternalForwarderDol validates DOL header and Rivo forwarder markers") {
+    auto writeBe32 = [](std::vector<u8>& buf, std::size_t off, u32 v) {
+        buf[off + 0] = static_cast<u8>((v >> 24) & 0xFF);
+        buf[off + 1] = static_cast<u8>((v >> 16) & 0xFF);
+        buf[off + 2] = static_cast<u8>((v >> 8) & 0xFF);
+        buf[off + 3] = static_cast<u8>(v & 0xFF);
+    };
+    auto makeMinimalDol = [&](std::string_view payload) {
+        std::vector<u8> dol(0x100 + payload.size(), 0);
+        writeBe32(dol, 0x00, 0x100);                             // text[0] offset
+        writeBe32(dol, 0x48, 0x80004000u);                       // text[0] address
+        writeBe32(dol, 0x90, static_cast<u32>(payload.size()));  // text[0] size
+        writeBe32(dol, 0xE0, 0x80004000u);                       // entrypoint
+        std::memcpy(dol.data() + 0x100, payload.data(), payload.size());
+        return dol;
+    };
+
+    test::MemFileSystem fs;
+    CHECK(loadExternalForwarderDol(fs).empty());
+
+    // Invalid DOL bytes even with forwarder markers must be rejected.
+    const std::string markerPayload = "NL_FWD missing / rivo forwarder (UNLA)";
+    fs.addFile(std::string(kInstalledForwarderDol), std::vector<u8>(markerPayload.begin(), markerPayload.end()));
+    CHECK(loadExternalForwarderDol(fs).empty());
+
+    // Valid DOL without Rivo forwarder markers must be rejected.
+    fs.addFile(std::string(kInstalledForwarderDol), makeMinimalDol("some other homebrew dol payload"));
+    CHECK(loadExternalForwarderDol(fs).empty());
+
+    // Valid DOL with Rivo forwarder markers is accepted.
+    const std::vector<u8> validFwd = makeMinimalDol(markerPayload);
+    fs.addFile(std::string(kInstalledForwarderDol), validFwd);
+    CHECK(loadExternalForwarderDol(fs) == validFwd);
 }

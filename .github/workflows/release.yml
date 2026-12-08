@@ -91,5 +91,5 @@ jobs:
             gh release upload "$TAG" out/* --clobber
           else
             gh release create "$TAG" out/* --draft --verify-tag \
-              --title "rivo $VER" --notes-file notes.md
+              --title "Rivo $VER" --notes-file notes.md
           fi

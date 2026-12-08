@@ -7,7 +7,7 @@ Only the latest release and `main` receive fixes.
 ## Reporting a vulnerability
 
 Please do **not** open a public issue. Report privately through
-[GitHub Security Advisories](https://github.com/pudding-pudding00/newlauncher/security/advisories/new) ("Report a vulnerability" in the **Security** tab).
+[GitHub Security Advisories](https://github.com/pudding-pudding00/rivo/security/advisories/new) ("Report a vulnerability" in the **Security** tab).
 Include the affected component, steps to reproduce and the target (Wii, vWii, Dolphin or PC tools).
 
 We aim to acknowledge reports within 7 days.

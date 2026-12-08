@@ -22,7 +22,7 @@
 namespace nl {
 
 inline constexpr std::string_view kDefaultUpdateUrl =
-    "https://github.com/pudding-pudding00/newlauncher/releases/latest/download/update.ini";
+    "https://github.com/pudding-pudding00/rivo/releases/latest/download/update.ini";
 inline constexpr u32 kMaxUpdateZipBytes = 32u * 1024 * 1024;
 
 struct UpdateManifest {

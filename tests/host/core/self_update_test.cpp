@@ -68,7 +68,7 @@ TEST_CASE("selfUpdateApp beschreibt rivo für den Installer") {
 }
 
 TEST_CASE("Standard-URL zeigt auf das neueste GitHub-Release") {
-    CHECK(kDefaultUpdateUrl == "https://github.com/pudding-pudding00/newlauncher/releases/latest/download/update.ini");
+    CHECK(kDefaultUpdateUrl == "https://github.com/pudding-pudding00/rivo/releases/latest/download/update.ini");
 }
 
 #include "support/mem_fs.hpp"

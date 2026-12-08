@@ -5,6 +5,18 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Rebrand to Rivo:** renamed the launcher, Homebrew Channel bundle (`apps/rivo/`), data directory (`rivo/`),
+  save metadata (`rivo-save.ini`), and repository to **Rivo**, with a new Wii-inspired logo and `128×48` HBC icon.
+  Legacy `newlauncher/` data directories and `apps/newlauncher/` are migrated automatically on startup.
+- **Scrolling & HOME Menu:** added exponential smooth scrolling (`SmoothValue`), grid/settings scrollbars,
+  pointer edge-scrolling and L/R page scrolling in Settings (`28 px` rows), and a redesigned 3+2 HOME menu with
+  dimmed backdrop, live clock, clickable Close button, and Wii-style controller battery pills.
+- **Automated Save Backups:** added SHA-256 deduplication (`backupUnitIfChanged` + `latest.sha256`), automatic
+  background backups of recently played games on startup and before game launch (`[saves] auto_backup = 1`),
+  one-click "Back up all saves" in Settings, and pointer-clickable backup rows in the Saves overlay.
+
 ## [0.2.1] - 2026-12-08
 
 ### Fixed

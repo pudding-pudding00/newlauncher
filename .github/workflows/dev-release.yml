@@ -99,4 +99,4 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$TAG" \
             -f target_commitish="$GITHUB_SHA" --jq .body >> notes.md
           gh release create "$TAG" out/* --target "$GITHUB_SHA" --prerelease \
-            --title "rivo $VER (development)" --notes-file notes.md
+            --title "Rivo $VER (development)" --notes-file notes.md

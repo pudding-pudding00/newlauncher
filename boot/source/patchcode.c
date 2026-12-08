@@ -853,6 +853,10 @@ void PatchFix480p()
    
     *(u32 *)offset = 0x48000000 + (((u32)patch - (u32)offset) & 0x3ffffff);
     *(u32 *)(patch + 8) = 0x48000000 + ((((u32)offset + 4) - ((u32)patch + 8)) & 0x3ffffff);
+    DCFlushRange(patch, 12);
+    ICInvalidateRange(patch, 12);
+    DCFlushRange(offset, 4);
+    ICInvalidateRange(offset, 4);
     gprintf("Applied 480p patch. Branched from 0x%x to 0x%x\n",
             (unsigned int)(uintptr_t)offset, (unsigned int)(uintptr_t)patch);
     //hexdump((void *)patch - 32, 92);

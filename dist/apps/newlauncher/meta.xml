@@ -2,7 +2,7 @@
 <app version="1">
   <name>newlauncher</name>
   <coder>pudding-pudding00</coder>
-  <version>0.1.0</version>
+  <version>0.1.1</version>
   <short_description>Wii game launcher</short_description>
   <long_description>Launcher for Wii, GameCube, N64 and retro consoles.</long_description>
   <ahb_access/>

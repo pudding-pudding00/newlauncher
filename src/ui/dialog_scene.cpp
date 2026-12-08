@@ -89,7 +89,7 @@ void DialogScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
     const Theme& t = *ctx.theme;
     const Layout l = layout(ctx);
     gfx::fillRect(dl, *ctx.shapes, Rect{0, 0, ctx.width, ctx.height}, t.overlayDim);
-    gfx::roundRect(dl, *ctx.shapes, l.card, 16.0f, t.bg);
+    gfx::wiiPanel(dl, *ctx.shapes, l.card, 18.0f, t.bg, t.barBorder);
 
     const gfx::FontFace& head = ctx.fonts->face(FontSize::Title, FontWeight::Medium);
     const gfx::FontFace& body = ctx.fonts->face(FontSize::Body, FontWeight::Regular);
@@ -103,7 +103,7 @@ void DialogScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
     }
 
     const gfx::FontFace& label = ctx.fonts->face(FontSize::Body, FontWeight::Medium);
-    gfx::roundRect(dl, *ctx.shapes, l.button, kButtonH / 2, t.accent);
+    gfx::wiiButton(dl, *ctx.shapes, l.button, kButtonH / 2, t.accent, t.barBorder, true, t.accent);
     const float w = gfx::measureText(label, tr(Str::Ok));
     gfx::drawText(dl, label, l.button.x + (l.button.w - w) / 2,
                   l.button.y + l.button.h / 2 + (label.ascent - label.descent) / 2, tr(Str::Ok), t.onAccent);

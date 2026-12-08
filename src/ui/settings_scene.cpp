@@ -226,7 +226,7 @@ void SettingsScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
     const gfx::AtlasShapes& s = *ctx.shapes;
     const Rect card = cardRect(ctx);
     gfx::fillRect(dl, s, Rect{0, 0, ctx.width, ctx.height}, t.overlayDim);
-    gfx::roundRect(dl, s, card, 16.0f, t.bg);
+    gfx::wiiPanel(dl, s, card, 18.0f, t.bg, t.barBorder);
 
     const gfx::FontFace& head = ctx.fonts->face(FontSize::Title, FontWeight::Medium);
     gfx::drawTextEllipsis(dl, head, card.x + kPad, card.y + kPadY + head.ascent, card.w - 2 * kPad, tr(Str::Settings),
@@ -239,7 +239,9 @@ void SettingsScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
         const Rect r = rowRect(ctx, i);
         const SettingRow row = static_cast<SettingRow>(i);
         const bool enabled = live_ == nullptr || settingEnabled(*live_, row);
-        if (i == focus_) gfx::roundRect(dl, s, Rect{r.x - 4, r.y + 1, r.w + 8, r.h - 2}, 8, t.tileFocus);
+        if (i == focus_)
+            gfx::wiiButton(dl, s, Rect{r.x - 4, r.y + 1, r.w + 8, r.h - 2}, (r.h - 2) * 0.5f, t.tileFocus, t.barBorder,
+                           true, t.accent);
         const float base = r.y + r.h / 2 + (label.ascent - label.descent) / 2;
         const Color fg = enabled ? t.text : t.textMuted;
 

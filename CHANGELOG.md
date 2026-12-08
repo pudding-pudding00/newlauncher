@@ -5,6 +5,23 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-08
+
+### Changed
+
+- Redesigned buttons, circular HOME/Settings orbs, top/bottom bars, dialogs, and panels in a glossy Wii System Menu
+  style with subtle vertical gradients, glass highlights, soft drop shadows, cyan focus halos, subtle horizontal
+  background pinstripes, and crisp icons on all HOME menu tiles.
+
+### Fixed
+
+- Game booter: flush D-cache and invalidate I-cache after `PatchFix480p` and post-apploader patches (`patch_sdcard`,
+  `patch_kirby`, `patch_re4`, `Patch_MKWii_vulnerability`, Wiimmfi), fixing black-screen hangs when launching Wii games
+  with the 480p fix enabled.
+- Game boot: deinitialize the network stack before `IOS_ReloadIOS` and 32-byte align the copied `FragList` for d2x DMA.
+- Return from Wii games: pass 1 input vector to d2x `/dev/es` `ioctlv 0xA0` (`mode = 0`) when disabling BlockIOSReload,
+  and use `/dev/stm/immediate` hot reset as the return-stub failure fallback on real Wii hardware instead of hanging.
+
 ## [0.1.0] - 2026-11-30
 
 First stable version. See [docs/STATUS.md](docs/STATUS.md) for the completed milestones.

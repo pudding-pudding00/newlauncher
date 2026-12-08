@@ -123,7 +123,7 @@ void ChoiceDialog::draw(const UiContext& ctx, gfx::DrawList& dl) {
     const Theme& t = *ctx.theme;
     const Layout l = layout(ctx);
     gfx::fillRect(dl, *ctx.shapes, Rect{0, 0, ctx.width, ctx.height}, t.overlayDim);
-    gfx::roundRect(dl, *ctx.shapes, l.card, 16.0f, t.bg);
+    gfx::wiiPanel(dl, *ctx.shapes, l.card, 18.0f, t.bg, t.barBorder);
 
     const gfx::FontFace& head = ctx.fonts->face(FontSize::Title, FontWeight::Medium);
     const gfx::FontFace& body = ctx.fonts->face(FontSize::Body, FontWeight::Regular);
@@ -140,7 +140,7 @@ void ChoiceDialog::draw(const UiContext& ctx, gfx::DrawList& dl) {
     for (int i = 0; i < count_; ++i) {
         const Rect& b = l.buttons[i];
         const bool focus = i == focus_;
-        gfx::roundRect(dl, *ctx.shapes, b, kButtonH / 2, focus ? t.accent : t.accentSoft);
+        gfx::wiiButton(dl, *ctx.shapes, b, kButtonH / 2, focus ? t.accent : t.accentSoft, t.barBorder, focus, t.accent);
         const float inner = b.w - 16.0f;
         const float w = gfx::measureText(label, labels_[i]);
         const float x = w < inner ? b.x + (b.w - w) / 2 : b.x + 8.0f;

@@ -70,8 +70,21 @@ static u32 timebase(void) {
     return t;
 }
 
+static void req(u32 cmd, u32 fd, u32 a0, u32 a1, u32 a2, u32 a3, u32 a4);
+static int ipc_try(int* out);
+
 static __attribute__((noreturn)) void fail(void) {
-    *(vu32*)0xCC003024u = 0;  // PI-Reset: Neustart ins Systemmenü
+    // On real Wii hardware, 0xCC003024=0 does not reboot; ask STM for a hot reset instead.
+    static const char stm[] = "/dev/stm/immediate";
+    int fd = -1;
+    req(IOS_OPEN, 0, PHYS((u32)stm), 0, 0, 0, 0);
+    if (ipc_try(&fd) && fd >= 0) {
+        int r = 0;
+        uc(BUFIN)[0] = 0;
+        req(IOS_IOCTL, (u32)fd, 0x2001u, PHYS(BUFIN), 4, PHYS(BUFOUT), 4);
+        (void)ipc_try(&r);
+    }
+    *(vu32*)0xCC003024u = 0;  // Fallback (Dolphin / PI-Reset)
     for (;;) {
     }
 }
@@ -79,12 +92,12 @@ static __attribute__((noreturn)) void fail(void) {
 static void ctrl(u32 bits) { IPC_PPCCTRL = (IPC_PPCCTRL & CTRL_KEEP) | bits; }
 
 // Schickt REQ ab und wartet auf genau dessen Antwort; fremde Antworten (offene Anfragen des beendeten
-// Programms) werden quittiert und verworfen. Liefert das IOS-Ergebnis.
-static int ipc(void) {
+// Programms) werden quittiert und verworfen. Liefert 1 bei Antwort, 0 bei Timeout.
+static int ipc_try(int* out) {
     const u32 me = PHYS(REQ);
     u32 start = timebase();
     while (IPC_PPCCTRL & CTRL_X1) {
-        if (timebase() - start > TIMEOUT_TICKS) fail();
+        if (timebase() - start > TIMEOUT_TICKS) return 0;
     }
     IPC_PPCMSG = me;
     ctrl(CTRL_X1);
@@ -100,10 +113,19 @@ static int ipc(void) {
             ctrl(CTRL_Y1);
             HW_PPCIRQFLAG = 0x40000000u;
             ctrl(CTRL_X2);
-            if (msg == me) return (int)uc(REQ)[1];
+            if (msg == me) {
+                *out = (int)uc(REQ)[1];
+                return 1;
+            }
         }
-        if (timebase() - start > TIMEOUT_TICKS) fail();
+        if (timebase() - start > TIMEOUT_TICKS) return 0;
     }
+}
+
+static int ipc(void) {
+    int res = 0;
+    if (!ipc_try(&res)) fail();
+    return res;
 }
 
 static void req(u32 cmd, u32 fd, u32 a0, u32 a1, u32 a2, u32 a3, u32 a4) {

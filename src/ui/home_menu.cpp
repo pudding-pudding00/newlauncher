@@ -21,6 +21,42 @@ const AppCommand kCommands[HomeMenu::kTileCount] = {AppCommand::ExitToHbc, AppCo
                                                     AppCommand::PowerOff, AppCommand::ReadDisc};
 
 bool contains(Rect r, float x, float y) { return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h; }
+
+void drawTileIcon(gfx::DrawList& dl, const gfx::AtlasShapes& s, int index, float cx, float cy, Color fg, Color bg) {
+    switch (index) {
+        case 0:  // Homebrew Channel: wave + rising bubbles
+            gfx::roundRect(dl, s, Rect{cx - 12, cy + 4, 24, 6}, 3, fg);
+            gfx::circle(dl, s, cx - 6, cy - 2, 4.5f, fg);
+            gfx::circle(dl, s, cx + 5, cy - 5, 3.5f, fg);
+            gfx::circle(dl, s, cx + 1, cy - 11, 2.2f, fg);
+            break;
+        case 1:  // Wii Menu: 2x2 channel grid
+            gfx::roundRect(dl, s, Rect{cx - 11, cy - 9, 9.5f, 7.5f}, 2.5f, fg);
+            gfx::roundRect(dl, s, Rect{cx + 1.5f, cy - 9, 9.5f, 7.5f}, 2.5f, fg);
+            gfx::roundRect(dl, s, Rect{cx - 11, cy + 1.5f, 9.5f, 7.5f}, 2.5f, fg);
+            gfx::roundRect(dl, s, Rect{cx + 1.5f, cy + 1.5f, 9.5f, 7.5f}, 2.5f, fg);
+            break;
+        case 2:  // Settings: gear
+            gfx::fillRect(dl, s, Rect{cx - 2.5f, cy - 12, 5, 24}, fg);
+            gfx::fillRect(dl, s, Rect{cx - 12, cy - 2.5f, 24, 5}, fg);
+            gfx::circle(dl, s, cx, cy, 9, fg);
+            gfx::circle(dl, s, cx, cy, 4, bg);
+            break;
+        case 3:  // Power: classic power ring + top stem
+            gfx::circle(dl, s, cx, cy + 1, 10, fg);
+            gfx::circle(dl, s, cx, cy + 1, 6.5f, bg);
+            gfx::fillRect(dl, s, Rect{cx - 4, cy - 11, 8, 8}, bg);
+            gfx::roundRect(dl, s, Rect{cx - 2, cy - 11, 4, 12}, 2, fg);
+            break;
+        case 4:  // Read Disc: optical disc with center ring
+            gfx::circle(dl, s, cx, cy, 11.5f, fg);
+            gfx::circle(dl, s, cx, cy, 4.5f, bg);
+            gfx::circle(dl, s, cx, cy, 2.0f, fg);
+            break;
+        default:
+            break;
+    }
+}
 }  // namespace
 
 void HomeMenu::onEnter() {
@@ -78,8 +114,7 @@ void HomeMenu::draw(const UiContext& ctx, gfx::DrawList& dl) {
     const Theme& t = *ctx.theme;
     const gfx::AtlasShapes& s = *ctx.shapes;
 
-    gfx::fillRect(dl, s, Rect{0, 0, ctx.width, kHeaderH}, t.bar);
-    gfx::fillRect(dl, s, Rect{0, kHeaderH, ctx.width, 3}, t.accent);
+    gfx::wiiBar(dl, s, Rect{0, 0, ctx.width, kHeaderH}, t.bar, t.barBorder, t.accent, true);
     const gfx::FontFace& head = ctx.fonts->face(FontSize::Title, FontWeight::Medium);
     gfx::drawText(dl, head, 32, kHeaderH / 2 + (head.ascent - head.descent) / 2, tr(Str::HomeMenu), t.text);
 
@@ -87,9 +122,11 @@ void HomeMenu::draw(const UiContext& ctx, gfx::DrawList& dl) {
     for (int i = 0; i < kTileCount; ++i) {
         const Rect r = tileRect(ctx, i);
         const bool focused = i == focus_;
-        if (focused) gfx::roundRect(dl, s, Rect{r.x - 3, r.y - 3, r.w + 6, r.h + 6}, 17, t.accent);
-        gfx::roundRect(dl, s, r, 14, focused ? t.tileFocus : t.tile);
-        gfx::circle(dl, s, r.x + r.w / 2, r.y + 52, 26, t.accentSoft);
+        gfx::wiiButton(dl, s, r, 16.0f, focused ? t.tileFocus : t.tile, t.barBorder, focused, t.accent);
+        const Color orbFill = focused ? t.accent : t.accentSoft;
+        const Color iconFg = focused ? t.onAccent : t.accentSoftText;
+        gfx::wiiCircleButton(dl, s, r.x + r.w / 2, r.y + 52, 26, orbFill, t.barBorder, false, t.accent);
+        drawTileIcon(dl, s, i, r.x + r.w / 2, r.y + 52, iconFg, orbFill);
 
         gfx::Line lines[2];
         const std::string_view text(tr(kLabels[i]));
@@ -104,7 +141,7 @@ void HomeMenu::draw(const UiContext& ctx, gfx::DrawList& dl) {
         }
     }
 
-    gfx::fillRect(dl, s, Rect{0, ctx.height - kFooterH, ctx.width, kFooterH}, t.bar);
+    gfx::wiiBar(dl, s, Rect{0, ctx.height - kFooterH, ctx.width, kFooterH}, t.bar, t.barBorder, t.accent, false);
     const gfx::FontFace& small = ctx.fonts->face(FontSize::Body, FontWeight::Regular);
     const float base = ctx.height - kFooterH / 2 + (small.ascent - small.descent) / 2;
     // links P1..P4 mit vier Balken; schwach (<= 1 Balken) in danger, nicht verbunden als „P<n> –“

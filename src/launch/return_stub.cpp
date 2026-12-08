@@ -117,7 +117,7 @@ void recoverIosAfterGame() {
     s32 unblock = -1;
     const s32 es = IOS_Open("/dev/es", 0);
     if (es >= 0) {
-        // Gleiche Form wie BlockIOSReload im Booter (patchcode.c), nur Modus 0 = Sperre aufheben.
+        // d2x ES ioctlv 0xA0: mode=0 disables BlockIOSReload using 1 input vector (mode=2 uses 2 vectors).
         static ioctlv vec[2] ATTRIBUTE_ALIGN(32);
         static u32 mode ATTRIBUTE_ALIGN(32);
         static u32 ios ATTRIBUTE_ALIGN(32);
@@ -127,7 +127,8 @@ void recoverIosAfterGame() {
         vec[0].len = sizeof(u32);
         vec[1].data = &ios;
         vec[1].len = sizeof(u32);
-        unblock = IOS_Ioctlv(es, 0xA0, 2, 0, vec);
+        unblock = IOS_Ioctlv(es, 0xA0, 1, 0, vec);
+        if (unblock < 0) unblock = IOS_Ioctlv(es, 0xA0, 2, 0, vec);
         IOS_Close(es);
     } else {
         unblock = es;

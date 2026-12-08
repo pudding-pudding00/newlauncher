@@ -29,6 +29,7 @@ enum class SettingRow : u8 {
     ClearCovers,  // M23: Cover-Cache löschen (zweimal A)
     VcMap,
     Emulators,
+    HomebrewApps,  // built-in Homebrew Apps launcher (sd:/apps, usb:/apps)
     WiiGames,  // globale Spieloptionen Wii (M14)
     GcGames,   // globale Spieloptionen GameCube (M14)
     AutoSaveBackup,  // [saves] auto_backup: automatic local save backup on startup & before launch

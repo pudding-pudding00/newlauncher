@@ -115,6 +115,7 @@ add_library(nl_core STATIC
     src/core/vc_map.cpp
     src/core/wii_title.cpp
     src/core/forwarder_plan.cpp
+    src/core/homebrew_apps.cpp
     src/core/emunand.cpp
     src/core/cmpr.cpp
     src/core/tex_file.cpp
@@ -220,6 +221,7 @@ add_library(nl_core STATIC
     src/ui/wiiload_scene.cpp
     src/ui/transfer_scene.cpp
     src/ui/wad_scene.cpp
+    src/ui/homebrew_scene.cpp
 )
 target_include_directories(nl_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 # Komponentenliste der Seite „Über“ aus THIRD_PARTY.md (Spec v2 3.4), nicht doppelt gepflegt.

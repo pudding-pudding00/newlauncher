@@ -22,7 +22,7 @@ constexpr float kEdgeSlowMs = 180.0f, kEdgeFastMs = 95.0f;
 const Str kLabels[SettingsScene::kCount] = {
     Str::Language, Str::Appearance, Str::DarkFrom,      Str::DarkTo, Str::ThemePack,  Str::Music,       Str::Volume,
     Str::Sounds,   Str::Banners, Str::LibraryDevice, Str::SortOrder, Str::CoverRegion, Str::CoverAuto, Str::CoverStorage, Str::Rescan, Str::FetchCovers, Str::ClearCovers, Str::VcMapTitle,
-    Str::Emulators, Str::WiiGames, Str::GcGames, Str::AutoSaveBackup, Str::BackupAllSaves, Str::Cloud, Str::Parental, Str::WiiloadSetting, Str::RemoteSetting, Str::TransferSetting, Str::WadManagerSetting, Str::Setup, Str::SysInfo, Str::About, Str::SelfUpdate, Str::RestartSelf,
+    Str::Emulators, Str::HomebrewAppsSetting, Str::WiiGames, Str::GcGames, Str::AutoSaveBackup, Str::BackupAllSaves, Str::Cloud, Str::Parental, Str::WiiloadSetting, Str::RemoteSetting, Str::TransferSetting, Str::WadManagerSetting, Str::Setup, Str::SysInfo, Str::About, Str::SelfUpdate, Str::RestartSelf,
 };
 
 bool contains(Rect r, float x, float y) { return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h; }
@@ -45,6 +45,7 @@ AppCommand actionCommand(SettingRow r) {
         case SettingRow::ClearCovers: return AppCommand::ClearCovers;
         case SettingRow::VcMap: return AppCommand::OpenVcMap;
         case SettingRow::Emulators: return AppCommand::OpenEmulators;
+        case SettingRow::HomebrewApps: return AppCommand::OpenHomebrew;
         case SettingRow::WiiGames:
         case SettingRow::GcGames: return AppCommand::OpenOptions;
         case SettingRow::BackupAllSaves: return AppCommand::BackupAllSaves;

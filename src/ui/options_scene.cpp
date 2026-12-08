@@ -75,6 +75,7 @@ std::string displayValue(std::string_view key, const std::string& v) {
     if (key == "ios") return v == "auto" ? std::string(tr(Str::LangAuto)) : format(Str::OptCios, v);
     if (key == "return_to") {
         if (v == "none") return tr(Str::ValNone);
+        if (v == "rivo" || v == "self") return tr(Str::ReturnToRivo);
         if (v == "hbc") return tr(Str::HomebrewChannel);
         std::string up = v;  // Title-ID eines Kanals
         for (char& c : up)

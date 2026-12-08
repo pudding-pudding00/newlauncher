@@ -33,8 +33,12 @@ struct WiiCfgFields {
     u32 returnTo = 0;        // untere Hälfte der Kanal-Title-ID (Booter: u32)
 };
 
+inline constexpr u32 kReturnToRivo = 0x554E4C41;  // "UNLA", Rivo forwarder channel
 inline constexpr u32 kReturnToHbc = 0x4C554C5A;   // "LULZ", HBC ≥ 1.1
 inline constexpr u32 kReturnToHbcOld = 0x4A4F4449;  // "JODI", ältere HBC
+
+// return_to = rivo: UNLA if installed, otherwise 0 (falls back to System Menu / Priiloader autoboot).
+u32 rivoReturnTo(std::span<const u64> installedTitles);
 
 // return_to = hbc: LULZ, wenn installiert, sonst JODI, sonst 0 (keine Rückkehr).
 u32 hbcReturnTo(std::span<const u64> installedTitles);
@@ -42,6 +46,7 @@ u32 hbcReturnTo(std::span<const u64> installedTitles);
 struct WiiOptions {
     WiiCfgFields cfg;
     std::optional<u8> ios;         // nullopt = auto
+    bool returnToRivo = false;     // return_to = rivo/self: resolve UNLA channel if installed
     bool returnToHbc = false;      // return_to = hbc: die Plattform darf auf JODI ausweichen
     bool cheats = false;           // M15: ausgewählte Gecko-Codes anwenden
     u8 hookType = 1;               // vbi/kpad/joypad/gxdraw/gxflush/ossleep/axframe → 1–7 (0 = ohne Cheats)

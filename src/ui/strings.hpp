@@ -123,8 +123,8 @@
       "Nintendont too old.\nFound %s, need 6.493 or newer.\nUpdate: Settings → Emulators") \
     X(NinPathTooLong, "Pfad zu lang.\nNintendont erlaubt höchstens 254 Zeichen: %s", \
       "Path too long.\nNintendont allows at most 254 characters: %s") \
-    X(AhbProt, "Kein Hardwarezugriff.\nBitte den Launcher über den Homebrew Channel starten.", \
-      "No hardware access.\nPlease start the launcher from the Homebrew Channel.") \
+    X(AhbProt, "Kein Hardwarezugriff.\nBitte Rivo über Forwarder, Priiloader oder den Homebrew Channel starten.", \
+      "No hardware access.\nPlease start Rivo via forwarder, Priiloader, or the Homebrew Channel.") \
     X(CiosMissing, "cIOS fehlt.\nFür dieses Spiel wird ein cIOS in Slot %s benötigt (d2x empfohlen).", \
       "cIOS missing.\nThis game needs a cIOS in slot %s (d2x recommended).") \
     X(WiiFsUnsupported, "Dateisystem nicht unterstützt.\nWii-Spiele brauchen FAT32 mit 512-Byte-Sektoren (%s).", \
@@ -232,8 +232,8 @@
     X(SavesBatchDone, "Gesichert: %u neu, %u aktuell", "Backed up: %u new, %u up to date") \
     X(SavesAutoToast, "Spielstand automatisch gesichert", "Save automatically backed up") \
     X(SavesEmpty, "Noch kein Spielstand", "No save data yet") \
-    X(SavesNandLocked, "NAND gesperrt – Neustart über den Homebrew Channel", \
-      "NAND locked – restart from the Homebrew Channel") \
+    X(SavesNandLocked, "NAND gesperrt – Neustart über Forwarder oder Priiloader", \
+      "NAND locked – restart via forwarder or Priiloader") \
     X(SavesUnknown, "Speicherort unbekannt (emulators.ini: save_dir)", "Save location unknown (emulators.ini: save_dir)") \
     X(SavesConfirm, "Sicherung vom %s zurückspielen? Der jetzige Stand wird vorher gesichert.", \
       "Restore the backup from %s? The current save is backed up first.") \
@@ -534,7 +534,15 @@
       "Dumps all NAND files to %s (EmuNAND-compatible).\nBootMii is still recommended for low-level brick recovery.") \
     X(WadBtnBackup, "Backup starten", "Start Backup") \
     X(WadBackupOk, "NAND-Backup fertig: %u Dateien -> %s", "NAND backup done: %u files -> %s") \
-    X(WadActionFailed, "Fehlgeschlagen: %s", "Failed: %s")
+    X(WadActionFailed, "Fehlgeschlagen: %s", "Failed: %s") \
+    X(ReturnToRivo, "Rivo", "Rivo") \
+    X(HomebrewAppsSetting, "Homebrew-Apps", "Homebrew Apps") \
+    X(HomebrewTitle, "Homebrew-Apps", "Homebrew Apps") \
+    X(HomebrewEmpty, "Keine weiteren Homebrew-Apps in sd:/apps oder usb:/apps gefunden.", \
+      "No other homebrew apps found in sd:/apps or usb:/apps.") \
+    X(HomebrewHelp, "▲▼ Auswählen · A Starten · B Zurück", "▲▼ Select · A Launch · B Back") \
+    X(HomebrewLaunchFailed, "Homebrew-Start fehlgeschlagen: %s", "Homebrew launch failed: %s") \
+    X(HomebrewBy, "von %s", "by %s")
 // clang-format on
 
 namespace nl::ui {

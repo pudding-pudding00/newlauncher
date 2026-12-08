@@ -33,7 +33,7 @@ void stepThemePack(Config& c, std::span<const std::string> packs, int dir) {
 
 bool isAction(SettingRow r) {
     return r == SettingRow::Rescan || r == SettingRow::FetchCovers || r == SettingRow::ClearCovers || r == SettingRow::VcMap ||
-           r == SettingRow::Emulators || r == SettingRow::WiiGames || r == SettingRow::GcGames ||
+           r == SettingRow::Emulators || r == SettingRow::HomebrewApps || r == SettingRow::WiiGames || r == SettingRow::GcGames ||
            r == SettingRow::BackupAllSaves || r == SettingRow::Cloud ||
            r == SettingRow::Parental || r == SettingRow::Transfer || r == SettingRow::WadManager ||
            r == SettingRow::Setup || r == SettingRow::SysInfo || r == SettingRow::About ||
@@ -83,6 +83,7 @@ void stepSetting(Config& c, SettingRow r, int dir) {
         case SettingRow::ClearCovers:
         case SettingRow::VcMap:
         case SettingRow::Emulators:
+        case SettingRow::HomebrewApps:
         case SettingRow::WiiGames:
         case SettingRow::GcGames:
         case SettingRow::BackupAllSaves:

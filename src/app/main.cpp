@@ -88,6 +88,7 @@
 #include "platform/wad_sysnand.hpp"
 #include "platform/wad_worker.hpp"
 #include "ui/homebrew_scene.hpp"
+#include "ui/update_scene.hpp"
 #include "ui/wad_scene.hpp"
 #include "platform/ios_patch.hpp"
 #include "platform/isfs_fs.hpp"
@@ -866,6 +867,7 @@ int main(int argc, char** argv) {
         }
     };
     nl::ui::DialogScene dialog;
+    nl::ui::UpdateScene updateScene;
     // Kindersicherung (M17, Spec v2 10.5): wirksam ist config.parental oder, mit use_wii, der Wii-Jugendschutz.
     // Die PIN steht nie im Log; SYSCONF wird nur gelesen.
     nl::ui::PinScene pinScene;
@@ -2437,7 +2439,6 @@ int main(int argc, char** argv) {
     enum class EmuJob : u8 { None, List, Install, SelfUpdate };
     EmuJob emuJob = EmuJob::None;
     bool restartPending = false;  // M20: neu starten, sobald kein Dialog und kein Fern-KEY mehr läuft
-    int updateToastFrames = 0;
     std::string emuDebugPending = config.debugEmuInstall;  // Komma-Liste; nach dem Laden der Liste installieren
     bool autostartPending = false;                         // debug autostart wartet auf diese Installation
     auto refreshEmuRows = [&]() {
@@ -2481,16 +2482,8 @@ int main(int argc, char** argv) {
         for (const std::string& line : emu.takeLogLines()) nl::log::line("%s", line.c_str());
         for (const auto& [name, r] : emu.takeResults()) emuScene.setError(name, r.error);
         if (emu.running()) {
-            if (emuJob == EmuJob::SelfUpdate && updateToastFrames-- <= 0) {
-                char buf[96];
-                const u32 total = emu.total(), done = emu.done();
-                if (emu.step() == nl::EmuStep::Download && total > 0)
-                    std::snprintf(buf, sizeof buf, nl::ui::tr(nl::ui::Str::UpdateProgress),
-                                  static_cast<unsigned>(u64{done} * 100 / total));
-                else
-                    std::snprintf(buf, sizeof buf, "%s", nl::ui::tr(nl::ui::Str::UpdateChecking));
-                mainScene.showToast(buf);
-                updateToastFrames = 30;
+            if (emuJob == EmuJob::SelfUpdate) {
+                updateScene.setProgress(emu.step(), emu.done(), emu.total());
             }
             if (emuJob == EmuJob::Install)
                 emuScene.setBusy(nl::ui::EmuProgress{emu.currentName(), emu.step(), emu.done(), emu.total(),
@@ -2535,7 +2528,10 @@ int main(int argc, char** argv) {
                     break;
             }
             dialog.open(nl::ui::tr(nl::ui::Str::UpdateTitle), text);
-            scenes.push(&dialog);
+            if (scenes.contains(&updateScene))
+                updateScene.requestClose(&dialog);
+            else
+                scenes.push(&dialog);
         } else if (finished == EmuJob::List) {
             if (auto list = emu.takeList()) {
                 emuList = std::move(*list);
@@ -2579,7 +2575,8 @@ int main(int argc, char** argv) {
             return;
         }
         emuJob = EmuJob::SelfUpdate;
-        updateToastFrames = 0;
+        updateScene.open();
+        scenes.push(&updateScene);
     };
 
     // debug autostart (nur für Tests); wartet ggf. auf die Debug-Emulator-Installation.
@@ -3534,13 +3531,14 @@ int main(int argc, char** argv) {
         pumpRemoteLog();
         if (readyReported) {
             handleRemote();
-            handleWiiload();
+            if (emuJob != EmuJob::SelfUpdate) handleWiiload();
             handleFtpUi();
             pumpWad();
         }
         // A "Limited" Wi-Fi check must not rebuild the network under a running FTP, wiiload or remote session.
         netService.setHoldConnections(ftpServer.running() || wiiloadServer.receiving() || remote.running());
-        if (restartPending && !scenes.contains(&dialog) && remoteKeyFrames == 0 && remoteKeyRelease == 0) {
+        if (restartPending && !scenes.contains(&dialog) && !scenes.contains(&updateScene) && remoteKeyFrames == 0 &&
+            remoteKeyRelease == 0) {
             restartPending = false;  // M20: nach „Neu starten“ oder dem Update-Dialog
             restartSelf(false);
         }

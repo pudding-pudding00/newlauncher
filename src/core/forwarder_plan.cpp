@@ -28,6 +28,12 @@ bool isRivoDol(std::span<const u8> data) {
     return containsAscii2(data, "NL_", "READY") && containsAscii2(data, "NL_", "SCENE");
 }
 
+bool isRivoForwarder(std::span<const u8> data) {
+    return containsAscii2(data, "NL_", "FWD") && containsAscii2(data, "rivo ", "forwarder");
+}
+
+bool isRivoManagedDol(std::span<const u8> data) { return isRivoDol(data) || isRivoForwarder(data); }
+
 }  // namespace
 
 std::vector<std::string> forwarderCandidates() {
@@ -55,7 +61,7 @@ bool needsPriiloaderMigration(FileSystem& nandFs, std::span<const u8> forwarderD
     const std::vector<u8>& cur = existing.value();
     if (cur.size() == forwarderDol.size() && std::memcmp(cur.data(), forwarderDol.data(), cur.size()) == 0)
         return false;
-    return isRivoDol(cur);
+    return isRivoManagedDol(cur);
 }
 
 PriiloaderMigrateOutcome migratePriiloaderToForwarder(FileSystem& nandFs, std::span<const u8> forwarderDol,
@@ -66,8 +72,8 @@ PriiloaderMigrateOutcome migratePriiloaderToForwarder(FileSystem& nandFs, std::s
     const std::vector<u8>& cur = existing.value();
     if (cur.size() == forwarderDol.size() && std::memcmp(cur.data(), forwarderDol.data(), cur.size()) == 0)
         return PriiloaderMigrateOutcome::AlreadyForwarder;
-    // Only replace if main.bin is unmistakably a Rivo boot.dol (never touch other apps installed in Priiloader).
-    if (!isRivoDol(cur)) return PriiloaderMigrateOutcome::OtherApp;
+    // Only replace if main.bin is unmistakably a Rivo boot.dol or an older Rivo forwarder (never touch other apps).
+    if (!isRivoManagedDol(cur)) return PriiloaderMigrateOutcome::OtherApp;
     const auto w = nandFs.writeAtomic(kPriiloaderMainBin, forwarderDol);
     if (!w.isOk()) {
         if (errOut != nullptr) *errOut = w.error().context;

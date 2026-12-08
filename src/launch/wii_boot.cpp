@@ -1,6 +1,7 @@
 #include "launch/wii_boot.hpp"
 
 #include <gccore.h>
+#include <network.h>
 
 #include <algorithm>
 #include <cstring>
@@ -138,6 +139,7 @@ Result<LaunchPlan> prepareWiiBoot(const WiiBootPlan& plan, std::string_view titl
 void bootWiiGame(const LaunchPlan& booter, const WiiBootPlan& plan) {
     std::vector<u8> fallbackCerts;
     if (plan.emuNand && plan.emuNandFull) fallbackCerts = platform::readRealNandCerts();
+    net_deinit();         // close /dev/net/ip/top before IOS reload so IOS_ReloadIOS cannot hang
     ISFS_Deinitialize();  // nand_titles hält ISFS offen; vor dem IOS-Wechsel schließen
     log::line("NL_IOS_RELOAD %u", static_cast<unsigned>(plan.iosSlot));
     IOS_ReloadIOS(plan.iosSlot);

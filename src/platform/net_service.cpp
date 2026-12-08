@@ -367,6 +367,10 @@ void NetService::loop() {
     if (tlsUp_) wtls_shutdown();
     tlsUp_ = false;
 #endif
+    if (netUp_) {
+        net_deinit();
+        netUp_ = false;
+    }
 }
 
 }  // namespace nl::platform

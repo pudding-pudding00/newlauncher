@@ -73,7 +73,9 @@ def compute_next_version(
 
 
 def _git(repo: Path, *args: str) -> str:
-    return subprocess.check_output(["git", *args], cwd=repo, text=True, encoding="utf-8", errors="replace")
+    return subprocess.check_output(
+        ["git", "-c", "safe.directory=*", *args], cwd=repo, text=True, encoding="utf-8", errors="replace"
+    )
 
 
 def next_version_for_repo(repo: Path = REPO_ROOT, rev: str = "HEAD") -> SemVer:

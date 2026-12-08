@@ -24,7 +24,9 @@
 #include "core/data_dir.hpp"
 #include "core/emu_catalog.hpp"
 #include "core/emu_install.hpp"
+#include "core/forwarder_plan.hpp"
 #include "core/self_update.hpp"
+#include "forwarder_dol.h"
 #include "core/emu_profiles.hpp"
 #include "core/emulators.hpp"
 #include "core/index_file.hpp"
@@ -1697,6 +1699,93 @@ int main(int argc, char** argv) {
         }
         return nl::saveQueryFor(game, t, rootOf(game), gameEmus);
     };
+    // Builds a self-contained collector for SaveWorker so BackupAll / AutoBackup do zero filesystem I/O on the UI thread.
+    auto makeSaveBatchCollector = [&](std::vector<const nl::Game*> games, std::size_t maxItems)
+        -> std::function<std::vector<nl::platform::SaveBatchItem>()> {
+        struct Snapshot {
+            nl::Console console = nl::Console::Wii;
+            std::string key;
+            std::string title;
+            std::string path;
+            bool hasPath = false;
+            u8 flags = 0;
+            u8 device = 0;
+            std::string root;
+            nl::FsKind gameFs = nl::FsKind::Fat;
+            nl::N64Inputs n64;
+            nl::EmulatorTable emus;
+        };
+        std::vector<Snapshot> snaps;
+        snaps.reserve(games.size());
+        for (const nl::Game* g : games) {
+            if (g == nullptr) continue;
+            Snapshot s;
+            s.console = g->console;
+            if (g->key != nullptr) s.key = g->key;
+            if (g->title != nullptr) s.title = g->title;
+            if (g->path != nullptr) {
+                s.path = g->path;
+                s.hasPath = true;
+            }
+            s.flags = g->flags;
+            s.device = g->device;
+            s.root = rootOf(*g);
+            const nl::platform::Device* gameDev = nl::platform::deviceTable().byName(s.root);
+            s.gameFs = gameDev != nullptr ? gameDev->slot.kind : nl::FsKind::Fat;
+            s.n64 = n64Inputs(*g);
+            s.emus = gameEmulatorsFor(*g);
+            snaps.push_back(std::move(s));
+        }
+        const bool nandReady = !snaps.empty() && ensureNand();
+        const bool readable = data.readable;
+        const std::string cfgPath = configPath;
+        const std::string gmsPath = gamesPath;
+        const nl::EmuNandInfo emuInfo = emuNandInfo;
+        const nl::Platform currentPlatform =
+            nl::platformForSysMenu(nl::platform::sysMenuVersion(), nl::platform::latteDetected());
+        return [snaps = std::move(snaps), maxItems, nandReady, readable, cfgPath, gmsPath, emuInfo, currentPlatform,
+                &fs, &saveFs]() {
+            std::vector<nl::platform::SaveBatchItem> items;
+            std::set<std::string> seen;
+            const nl::IniDoc configDoc = readable ? readIni(fs, cfgPath.c_str()) : nl::IniDoc{};
+            const nl::IniDoc gamesDoc = readable ? readIni(fs, gmsPath.c_str()) : nl::IniDoc{};
+            const nl::GameOptionInputs optionInputs{configDoc, gamesDoc, currentPlatform != nl::Platform::VWii, {},
+                                                    currentPlatform};
+            for (const Snapshot& s : snaps) {
+                if (maxItems > 0 && items.size() >= maxItems) break;
+                nl::Game g{};
+                g.console = s.console;
+                g.key = s.key.c_str();
+                g.title = s.title.c_str();
+                g.path = s.hasPath ? s.path.c_str() : nullptr;
+                g.flags = s.flags;
+                g.device = s.device;
+                auto target = nl::preflightGame(fs, g, s.root, s.emus, &s.n64, true, &optionInputs, s.gameFs);
+                if (!target.isOk()) continue;
+                nl::LaunchTarget& t = target.value();
+                const std::string id6 = s.key.substr(0, 6);
+                if (t.kind == nl::LaunchTarget::Kind::EmuChannel) {
+                    if (emuInfo.status != nl::EmuNandStatus::Ok) continue;
+                    const nl::WiiOptions options = nl::resolveWiiOptions(configDoc, gamesDoc, "");
+                    auto plan = nl::preflightEmuChannel(g, nl::CiosStatus{}, emuInfo, true, options);
+                    if (!plan.isOk()) continue;
+                    nl::applyEmuChannelPlan(t, std::move(plan.value()));
+                } else if (t.kind == nl::LaunchTarget::Kind::Wii && !t.channelPlanned) {
+                    nl::WiiBootPlan p;
+                    if (nl::resolveWiiOptions(configDoc, gamesDoc, id6).saveEmu && emuInfo.status == nl::EmuNandStatus::Ok)
+                        p.emuNand = emuInfo;
+                    t.wii = std::move(p);
+                }
+                const auto q = nl::saveQueryFor(g, t, s.root, s.emus);
+                if (!q) continue;
+                const std::string uid = nl::saveUnitId(*q);
+                if (!seen.insert(uid).second) continue;
+                if (q->root == "nand:" && !nandReady) continue;
+                if (auto u = nl::locateSave(saveFs, *q)) items.push_back({std::move(*u), s.title});
+            }
+            return items;
+        };
+    };
     auto refreshDetailsSave = [&]() {
         const nl::Game* g = details.game();
         if (g != nullptr) details.setHasSave(saveQueryForGame(*g).has_value());
@@ -1804,10 +1893,14 @@ int main(int argc, char** argv) {
         if (r->kind == nl::platform::SaveJobResult::Kind::BackupAll) {
             nl::log::line("NL_SAVE_BACKUP_ALL ok=%u unchanged=%u fail=%u", static_cast<unsigned>(r->backedUp),
                           static_cast<unsigned>(r->unchanged), static_cast<unsigned>(r->failed));
-            char msg[96];
-            std::snprintf(msg, sizeof msg, nl::ui::tr(nl::ui::Str::SavesBatchDone),
-                          static_cast<unsigned>(r->backedUp), static_cast<unsigned>(r->unchanged));
-            mainScene.showToast(msg);
+            if (r->backedUp == 0 && r->unchanged == 0 && r->failed == 0) {
+                mainScene.showToast(nl::ui::tr(nl::ui::Str::SavesEmpty));
+            } else {
+                char msg[96];
+                std::snprintf(msg, sizeof msg, nl::ui::tr(nl::ui::Str::SavesBatchDone),
+                              static_cast<unsigned>(r->backedUp), static_cast<unsigned>(r->unchanged));
+                mainScene.showToast(msg);
+            }
             return;
         }
         if (r->kind == nl::platform::SaveJobResult::Kind::Backup)
@@ -2390,12 +2483,20 @@ int main(int argc, char** argv) {
         for (const auto& [name, r] : emu.takeResults()) emuScene.setError(name, r.error);
         if (finished == EmuJob::SelfUpdate) {
             const nl::SelfUpdateResult r = emu.takeSelfUpdate().value_or(nl::SelfUpdateResult{});
+            auto maybeMigratePriiloader = [&]() {
+                if (!ensureNand()) return;
+                const nl::PriiloaderMigrateOutcome mo = nl::migratePriiloaderToForwarder(
+                    nandFs, std::span<const u8>(forwarder_dol, static_cast<std::size_t>(forwarder_dol_size)));
+                nl::log::line("NL_PRIILOADER_MIGRATE %s", nl::priiloaderMigrateName(mo));
+            };
             char text[256];
             switch (r.outcome) {
                 case nl::SelfUpdateOutcome::UpToDate:
+                    maybeMigratePriiloader();
                     std::snprintf(text, sizeof text, nl::ui::tr(nl::ui::Str::UpdateCurrent), NL_VERSION);
                     break;
                 case nl::SelfUpdateOutcome::Installed:
+                    maybeMigratePriiloader();
                     std::snprintf(text, sizeof text, nl::ui::tr(nl::ui::Str::UpdateInstalled), r.version.c_str());
                     restartPending = true;
                     break;
@@ -3832,20 +3933,12 @@ int main(int argc, char** argv) {
             case nl::ui::AppCommand::BackupAllSaves: {
                 nl::log::line("NL_CMD %s", nl::ui::appCommandName(cmd));
                 if (!data.writable || !localSaveJobAllowed()) break;
-                std::vector<nl::platform::SaveBatchItem> items;
-                std::set<std::string> seen;
-                for (const nl::Game& g : store.games()) {
-                    const auto q = saveQueryForGame(g);
-                    if (!q) continue;
-                    const std::string uid = nl::saveUnitId(*q);
-                    if (!seen.insert(uid).second) continue;
-                    if (q->root == "nand:" && !ensureNand()) continue;
-                    if (auto u = nl::locateSave(saveFs, *q))
-                        items.push_back({std::move(*u), g.title != nullptr ? g.title : ""});
-                }
-                if (items.empty()) {
+                std::vector<const nl::Game*> games;
+                games.reserve(store.games().size());
+                for (const nl::Game& g : store.games()) games.push_back(&g);
+                if (games.empty()) {
                     mainScene.showToast(nl::ui::tr(nl::ui::Str::SavesEmpty));
-                } else if (saveWorker.startBackupAll(std::move(items), false)) {
+                } else if (saveWorker.startBackupAll(makeSaveBatchCollector(std::move(games), 0), false)) {
                     mainScene.showToast(nl::ui::tr(nl::ui::Str::SavesBatchStart));
                 }
                 break;
@@ -4292,19 +4385,9 @@ int main(int argc, char** argv) {
             !saveWorker.running() && !cloud.running() && !cloudGate && config.debugSaveBackup.empty() &&
             config.debugSaveRestore.empty() && config.debugCloudSync.empty() && !config.debugCloudSyncAll) {
             saveAutoRan = true;
-            std::vector<nl::platform::SaveBatchItem> items;
-            std::set<std::string> seen;
-            for (const nl::Game* g : store.recent()) {
-                if (g == nullptr || items.size() >= 3) break;
-                const auto q = saveQueryForGame(*g);
-                if (!q) continue;
-                const std::string uid = nl::saveUnitId(*q);
-                if (!seen.insert(uid).second) continue;
-                if (q->root == "nand:" && !ensureNand()) continue;
-                if (auto u = nl::locateSave(saveFs, *q))
-                    items.push_back({std::move(*u), g->title != nullptr ? g->title : ""});
-            }
-            if (!items.empty()) (void)saveWorker.startBackupAll(std::move(items), true);
+            const auto recentSpan = store.recent();
+            std::vector<const nl::Game*> recent(recentSpan.begin(), recentSpan.end());
+            if (!recent.empty()) (void)saveWorker.startBackupAll(makeSaveBatchCollector(std::move(recent), 3), true);
         }
 #endif
 #ifdef NL_SELFTEST

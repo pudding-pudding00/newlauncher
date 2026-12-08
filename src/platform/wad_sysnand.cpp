@@ -261,6 +261,11 @@ Result<WadSummary> installWadToSysNand(FileSystem& fs, std::string_view wadPath,
     }
     if (auto r = readExact(fs, wadPath, wad.offsets.ticket, std::span<u8>(ticket.get(), wad.header.ticketSize)); !r.isOk())
         return Result<WadSummary>::err(r.error());
+    // Some VC injectors/fakesigners write a non-0/1 byte at ticket 0x1F1 (common_key_index), which causes stock
+    // IOS 58 ES_AddTitleStart to return -1029. Normalize any >1 value to 0 (standard Common Key).
+    if (wad.header.ticketSize > 0x1F1u && ticket.get()[0x1F1] > 1u) {
+        ticket.get()[0x1F1] = 0u;
+    }
     if (auto r = readExact(fs, wadPath, wad.offsets.tmd, std::span<u8>(tmd.get(), wad.header.tmdSize)); !r.isOk())
         return Result<WadSummary>::err(r.error());
 

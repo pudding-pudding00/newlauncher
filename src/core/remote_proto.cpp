@@ -225,7 +225,7 @@ bool remotePutAllowed(std::string_view path, std::string_view dataRoot) {
     if (path.find('\\') != std::string_view::npos) return false;
     const std::size_t colon = path.find(":/");
     if (colon == std::string_view::npos || colon == 0) return false;
-    const std::string appDir = std::string(path.substr(0, colon)) + ":/apps/newlauncher";
+    const std::string appDir = std::string(path.substr(0, colon)) + ":/apps/rivo";
     return fileUnder(path, appDir) || fileUnder(path, dataRoot);
 }
 

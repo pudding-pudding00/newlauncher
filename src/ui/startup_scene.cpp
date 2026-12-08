@@ -76,7 +76,7 @@ void StartupScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
     gfx::fillRect(dl, *ctx.shapes, Rect{0, 0, ctx.width, ctx.height}, t.bg);
     const gfx::FontFace& title = ctx.fonts->face(FontSize::Title, FontWeight::Medium);
     const gfx::FontFace& body = ctx.fonts->face(FontSize::Body, FontWeight::Regular);
-    centered(dl, title, ctx.width, ctx.height / 2 - 40, "newlauncher", t.text);
+    centered(dl, title, ctx.width, ctx.height / 2 - 40, "Rivo", t.text);
     if (status_[0] != '\0') centered(dl, body, ctx.width, ctx.height / 2, status_, t.text2);
     if (phase_ != Phase::UsbFailed) return;
 

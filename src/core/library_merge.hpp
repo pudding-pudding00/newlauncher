@@ -47,7 +47,7 @@ std::vector<std::string> coverRootsFor(std::span<const std::string> devices, std
                                        std::string_view dataDir, CoverStorage storage, bool sdWritable);
 // Reihenfolge bleibt, Doppelte fallen weg (z. B. alle Geräte → "sd:"): Löschen und Fehllisten je Wurzel einmal.
 std::vector<std::string> uniqueRoots(std::span<const std::string> roots);
-// Ordner von index.bin: coverRoot(…) + "/newlauncher/cache".
+// Ordner von index.bin: coverRoot(…) + "/rivo/cache".
 std::string deviceCacheDir(std::string_view device, bool writable, std::string_view dataDir);
 
 struct MultiScan {

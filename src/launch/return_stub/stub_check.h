@@ -9,7 +9,7 @@
 #define NLRS_STUB_MAX 0x1000u
 #define NLRS_PARAMS_ADDR 0x80002800u
 #define NLRS_PARAMS_MAX 0x7F0u
-#define NLRS_STAGE_ADDR 0x80002FF0u /* Fortschrittscode des Stubs, newlauncher loggt ihn beim Start */
+#define NLRS_STAGE_ADDR 0x80002FF0u /* Fortschrittscode des Stubs, rivo loggt ihn beim Start */
 #define NLRS_HEAD_BYTES 0x18u
 #define NLRS_MAGIC 0x4E4C5253u /* "NLRS" */
 #define NLRS_VERSION 1u

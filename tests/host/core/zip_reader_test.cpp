@@ -7,7 +7,7 @@ using namespace nl;
 using namespace nl::test;
 
 namespace {
-constexpr const char* kZip = "sd:/newlauncher/tmp/x.zip";
+constexpr const char* kZip = "sd:/rivo/tmp/x.zip";
 
 std::span<const u8> dynamicPacked() { return {kDynamicData, sizeof kDynamicData}; }
 

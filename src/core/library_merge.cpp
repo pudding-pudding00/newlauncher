@@ -65,7 +65,7 @@ std::vector<std::string> uniqueRoots(std::span<const std::string> roots) {
 }
 
 std::string deviceCacheDir(std::string_view device, bool writable, std::string_view dataDir) {
-    return coverRoot(device, writable, dataDir) + "/newlauncher/cache";
+    return coverRoot(device, writable, dataDir) + "/rivo/cache";
 }
 
 Result<MultiScan> scanDevices(FileSystem& fs, std::span<const std::string> devices, const ScanRules& rules,

@@ -15,7 +15,7 @@ std::vector<u8> deviceKeyMaterial() {
     if (ES_GetDeviceID(&device) < 0) device = 0;
     std::vector<u8> out = {static_cast<u8>(device >> 24), static_cast<u8>(device >> 16),
                            static_cast<u8>(device >> 8), static_cast<u8>(device)};
-    constexpr char kContext[] = "newlauncher-cloud-v1";
+    constexpr char kContext[] = "rivo-cloud-v1";
     out.insert(out.end(), kContext, kContext + sizeof kContext - 1);
     return out;
 }

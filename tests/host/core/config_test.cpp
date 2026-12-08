@@ -238,8 +238,8 @@ TEST_CASE("configFromIni: [debug] tls_ca und [covers] base (M11)") {
     CHECK(d.debugTlsCa.empty());
     CHECK(d.coverBase == defaultCoverBase(true));
     const Config c = configFromIni(IniDoc::parse(
-        "[debug]\ntls_ca = sd:/apps/newlauncher/test-ca.pem\n[covers]\nbase = https://covers.example/wii/cover\n"));
-    CHECK(c.debugTlsCa == "sd:/apps/newlauncher/test-ca.pem");
+        "[debug]\ntls_ca = sd:/apps/rivo/test-ca.pem\n[covers]\nbase = https://covers.example/wii/cover\n"));
+    CHECK(c.debugTlsCa == "sd:/apps/rivo/test-ca.pem");
     CHECK(c.coverBase == "https://covers.example/wii/cover");
     CHECK(configFromIni(IniDoc::parse("[covers]\nbase = ftp://x/\n")).coverBase == defaultCoverBase(true));
 }
@@ -464,7 +464,7 @@ TEST_CASE("M26: device_name und Debug-Schlüssel save_backup/save_restore") {
     CHECK(c.debugSaveBackup == "RMGP01");
     CHECK(c.debugSaveRestore == "latest");
     CHECK(configFromIni(IniDoc::parse("")).deviceName.empty());
-    // zu lang → auf 32 Zeichen gekürzt; Steuerzeichen und ']' / '=' fliegen raus (landet in newlauncher-save.ini)
+    // zu lang → auf 32 Zeichen gekürzt; Steuerzeichen und ']' / '=' fliegen raus (landet in rivo-save.ini)
     const Config l = configFromIni(IniDoc::parse("[general]\ndevice_name = " + std::string(40, 'x') + "\n"));
     CHECK(l.deviceName.size() == 32);
     CHECK(configFromIni(IniDoc::parse("[general]\ndevice_name = a=b]c\n")).deviceName == "abc");

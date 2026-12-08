@@ -74,14 +74,14 @@ TEST_CASE("library_merge: deviceLabel") {
 }
 
 TEST_CASE("library_merge: coverRoot je Gerät") {
-    const std::string w = coverRoot("usb2", true, "sd:/newlauncher");
+    const std::string w = coverRoot("usb2", true, "sd:/rivo");
     CHECK(w == "usb2:");
-    CHECK(coverSrcPath(w, "wii/RMCP01") == "usb2:/newlauncher/covers_src/wii/RMCP01.png");
-    const std::string ro = coverRoot("usb2", false, "sd:/newlauncher");
-    CHECK(ro == "sd:/newlauncher/cache/usb2");
-    CHECK(coverTexPath(ro, "wii/RMCP01") == "sd:/newlauncher/cache/usb2/newlauncher/cache/covers/wii/RMCP01.tex");
-    CHECK(deviceCacheDir("sd", true, "usb:/newlauncher") == "sd:/newlauncher/cache");
-    CHECK(deviceCacheDir("usb2", false, "sd:/newlauncher") == "sd:/newlauncher/cache/usb2/newlauncher/cache");
+    CHECK(coverSrcPath(w, "wii/RMCP01") == "usb2:/rivo/covers_src/wii/RMCP01.png");
+    const std::string ro = coverRoot("usb2", false, "sd:/rivo");
+    CHECK(ro == "sd:/rivo/cache/usb2");
+    CHECK(coverTexPath(ro, "wii/RMCP01") == "sd:/rivo/cache/usb2/rivo/cache/covers/wii/RMCP01.tex");
+    CHECK(deviceCacheDir("sd", true, "usb:/rivo") == "sd:/rivo/cache");
+    CHECK(deviceCacheDir("usb2", false, "sd:/rivo") == "sd:/rivo/cache/usb2/rivo/cache");
 }
 
 TEST_CASE("library_merge: scanDevices scannt jedes Gerät für sich") {
@@ -114,11 +114,11 @@ TEST_CASE("library_merge: scanDevices scannt jedes Gerät für sich") {
 TEST_CASE("coverRootsFor: SD bevorzugt, Rückfall auf die Gerätewurzeln (M24)") {
     const std::vector<std::string> devs = {"usb", "sd", "usb2"};
     const bool writable[] = {true, true, false};
-    const auto sd = coverRootsFor(devs, writable, "sd:/newlauncher", CoverStorage::Sd, true);
+    const auto sd = coverRootsFor(devs, writable, "sd:/rivo", CoverStorage::Sd, true);
     CHECK(sd == std::vector<std::string>{"sd:", "sd:", "sd:"});
-    const auto noSd = coverRootsFor(devs, writable, "sd:/newlauncher", CoverStorage::Sd, false);
-    CHECK(noSd == std::vector<std::string>{"usb:", "sd:", "sd:/newlauncher/cache/usb2"});
-    const auto dev = coverRootsFor(devs, writable, "sd:/newlauncher", CoverStorage::Device, true);
+    const auto noSd = coverRootsFor(devs, writable, "sd:/rivo", CoverStorage::Sd, false);
+    CHECK(noSd == std::vector<std::string>{"usb:", "sd:", "sd:/rivo/cache/usb2"});
+    const auto dev = coverRootsFor(devs, writable, "sd:/rivo", CoverStorage::Device, true);
     CHECK(dev == noSd);
     const bool shortFlags[] = {true};  // fehlende Angabe gilt als nicht beschreibbar
     CHECK(coverRootsFor(devs, shortFlags, "d", CoverStorage::Device, false)[2] == "d/cache/usb2");

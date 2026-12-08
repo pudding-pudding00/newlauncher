@@ -22,9 +22,9 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 TAG_RE = re.compile(r"^dev-(\d+)\.(\d+)\.(\d+)$")
-PROJECT_VERSION_RE = re.compile(r"^project\(\s*newlauncher\s+VERSION\s+(\d+)\.(\d+)\.(\d+)\b", re.MULTILINE)
+PROJECT_VERSION_RE = re.compile(r"^project\(\s*rivo\s+VERSION\s+(\d+)\.(\d+)\.(\d+)\b", re.MULTILINE)
 META_VERSION_RE = re.compile(r"<version>\s*([^<]*?)\s*</version>")
-META_PATH = "apps/newlauncher/meta.xml"
+META_PATH = "apps/rivo/meta.xml"
 # The largest ZIP the launcher accepts in update.ini: kMaxUpdateZipBytes in src/core/self_update.hpp (a test checks it).
 MAX_ZIP_BYTES = 32 * 1024 * 1024
 
@@ -41,10 +41,10 @@ def _text(version: Version) -> str:
 
 
 def project_version(cmake_lists: str) -> Version:
-    """X.Y.Z from `project(newlauncher VERSION X.Y.Z ...)`. ValueError if CMakeLists.txt has none."""
+    """X.Y.Z from `project(rivo VERSION X.Y.Z ...)`. ValueError if CMakeLists.txt has none."""
     match = PROJECT_VERSION_RE.search(cmake_lists)
     if not match:
-        raise ValueError("CMakeLists.txt has no project(newlauncher VERSION X.Y.Z)")
+        raise ValueError("CMakeLists.txt has no project(rivo VERSION X.Y.Z)")
     return int(match.group(1)), int(match.group(2)), int(match.group(3))
 
 
@@ -86,7 +86,7 @@ def version_for_rev(root: Path, rev: str) -> str:
 
 
 def package_version(zip_path: Path) -> str | None:
-    """The version written to apps/newlauncher/meta.xml inside a release ZIP, or None."""
+    """The version written to apps/rivo/meta.xml inside a release ZIP, or None."""
     with zipfile.ZipFile(zip_path) as z:
         try:
             meta = z.read(META_PATH).decode("utf-8")

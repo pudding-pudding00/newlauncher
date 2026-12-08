@@ -57,5 +57,5 @@ TEST_CASE("parseWip: höchstens 1024 Einträge, der Rest zählt als übersprunge
 }
 
 TEST_CASE("wipPath: <data>/codes/<ID6>.wip") {
-    CHECK(wipPath("sd:/newlauncher", "RMGP01") == "sd:/newlauncher/codes/RMGP01.wip");
+    CHECK(wipPath("sd:/rivo", "RMGP01") == "sd:/rivo/codes/RMGP01.wip");
 }

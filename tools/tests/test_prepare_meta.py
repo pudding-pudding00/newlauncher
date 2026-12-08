@@ -204,7 +204,7 @@ class PrepareMetaTest(unittest.TestCase):
             (dat_dir / "releaseyear" / "Nintendo - Nintendo Entertainment System.dat").write_text(YEAR_DAT)
             rc = pm.main([str(lib), "--wiitdb", str(xml), "--dat-dir", str(dat_dir), "--offline", "--lang", "EN"])
             self.assertEqual(rc, 0)
-            meta = read_meta_bin(lib / "newlauncher/cache/meta.bin")
+            meta = read_meta_bin(lib / "rivo/cache/meta.bin")
         self.assertEqual(meta["RMCP01"][0], "Mario Kart Wii")
         self.assertEqual(meta["GM8P01"][1], 2002)
         self.assertEqual(meta[meta_key("nes/Super Mario Bros. (World).nes")][1], 1985)

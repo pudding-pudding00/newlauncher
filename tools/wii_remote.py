@@ -1,11 +1,11 @@
-"""Fernsteuerung des laufenden newlaunchers über TCP 4300 (M20): Deployment und Fehlersuche vom PC aus.
+"""Fernsteuerung des laufenden rivos über TCP 4300 (M20): Deployment und Fehlersuche vom PC aus.
 
     python tools/wii_remote.py --host <IP> start [--dol PATH]       # per wiiload mit --remote starten (HBC muss laufen)
     python tools/wii_remote.py --host <IP> hello | state | games | log
     python tools/wii_remote.py --host <IP> shot bild.png            # Screenshot (XFB, YUYV → PNG)
     python tools/wii_remote.py --host <IP> key a [frames]           # Tasten: up,down,left,right,a,b,minus,plus,one,two,home,gc_*
     python tools/wii_remote.py --host <IP> launch <spielschlüssel>
-    python tools/wii_remote.py --host <IP> put <lokal> <wii-pfad>   # nur <gerät>:/apps/newlauncher/… und den Datenordner
+    python tools/wii_remote.py --host <IP> put <lokal> <wii-pfad>   # nur <gerät>:/apps/rivo/… und den Datenordner
     python tools/wii_remote.py --host <IP> wad-files                # .wad-Dateien auf SD/USB auflisten
     python tools/wii_remote.py --host <IP> wad-inspect <wii-pfad>   # WAD-Metadaten + Sicherheitsprüfung
     python tools/wii_remote.py --host <IP> wad-titles <emunand|sysnand>
@@ -40,9 +40,9 @@ from notices import REPO_ROOT as NOTICES_ROOT, write_notices
 from pngfile import write_png
 
 REMOTE_PORT = 4300
-RELEASE_DOL = REPO_ROOT / "build/wii/newlauncher.dol"
+RELEASE_DOL = REPO_ROOT / "build/wii/rivo.dol"
 WIILOAD_EXE = Path(r"C:\devkitPro\tools\bin\wiiload.exe")
-APP_BOOT = "sd:/apps/newlauncher/boot.dol"
+APP_BOOT = "sd:/apps/rivo/boot.dol"
 
 
 class RemoteError(Exception):
@@ -80,7 +80,7 @@ class RemoteClient:
         try:
             self.sock = socket.create_connection((host, port), timeout=timeout)
         except OSError as e:
-            raise RemoteError(f"keine Verbindung zu {host}:{port} ({e}). Läuft newlauncher mit --remote?") from e
+            raise RemoteError(f"keine Verbindung zu {host}:{port} ({e}). Läuft rivo mit --remote?") from e
         self.file = self.sock.makefile("rb")
 
     def __enter__(self) -> RemoteClient:
@@ -150,16 +150,16 @@ class RemoteClient:
 
 
 def build_hbc_zip(dol: Path, out: Path) -> None:
-    """ZIP für den HBC-Empfang: nur apps/newlauncher/ (Nutzerdaten unter newlauncher/ bleiben unberührt)."""
+    """ZIP for HBC wiiload: root folder rivo/ (HBC extracts directly into sd:/apps/)."""
     with tempfile.TemporaryDirectory() as tmp, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
-        z.write(dol, "apps/newlauncher/boot.dol")
+        z.write(dol, "rivo/boot.dol")
         for name in ("meta.xml", "icon.png"):
-            src = DIST_DIR / "apps/newlauncher" / name
+            src = DIST_DIR / "apps/rivo" / name
             if src.is_file():
-                z.write(src, f"apps/newlauncher/{name}")
+                z.write(src, f"rivo/{name}")
         write_notices(NOTICES_ROOT, Path(tmp))
         for f in sorted(Path(tmp).iterdir()):
-            z.write(f, f"apps/newlauncher/{f.name}")
+            z.write(f, f"rivo/{f.name}")
 
 
 def wiiload(path: Path, host: str, args: list[str]) -> int:
@@ -174,7 +174,7 @@ def _need_dol(dol: Path) -> Path:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Fernsteuerung für newlauncher (M20)")
+    parser = argparse.ArgumentParser(description="Fernsteuerung für rivo (M20)")
     parser.add_argument("--host", default=os.environ.get("NL_WII_HOST"), help="IP der Wii (sonst NL_WII_HOST)")
     parser.add_argument("--port", type=int, default=REMOTE_PORT)
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -222,7 +222,7 @@ def main(argv: list[str] | None = None) -> int:
             return wiiload(_need_dol(args.dol), args.host, ["--remote"])
         if args.cmd == "hbc-install":
             with tempfile.TemporaryDirectory() as tmp:
-                z = Path(tmp) / "newlauncher.zip"
+                z = Path(tmp) / "rivo.zip"
                 build_hbc_zip(_need_dol(args.dol), z)
                 return wiiload(z, args.host, [])
         with RemoteClient(args.host, args.port) as c:

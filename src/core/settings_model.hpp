@@ -31,6 +31,8 @@ enum class SettingRow : u8 {
     Emulators,
     WiiGames,  // globale Spieloptionen Wii (M14)
     GcGames,   // globale Spieloptionen GameCube (M14)
+    AutoSaveBackup,  // [saves] auto_backup: automatic local save backup on startup & before launch
+    BackupAllSaves,  // batch-backup all changed local saves in the background
     Cloud,     // Cloud-Spielstände (M27): Untermenü
     Parental,  // Kindersicherung (M17)
     Wiiload,   // wiiload v0.5 TCP receiver (M31): off|confirm|auto
@@ -41,7 +43,7 @@ enum class SettingRow : u8 {
     SysInfo,  // Systeminfo (M13)
     About,  // Version, Lizenz, Drittanbieter (M11)
     SelfUpdate,  // Update aus dem GitHub-Release (M20)
-    Restart,     // newlauncher neu starten (M20)
+    Restart,     // rivo neu starten (M20)
     Count
 };
 

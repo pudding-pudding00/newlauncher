@@ -23,7 +23,7 @@ constexpr float kFocusScale = 0.08f;
 constexpr float kToastMs = 2000.0f;
 constexpr float kAnimMs = 200.0f;
 constexpr float kCoverInset = 2.0f;  // M24
-constexpr float kEdgeScrollPx = 40.0f, kEdgeRowMs = 250.0f;  // M23: Zeiger-Randstreifen, Tempo am Rand
+constexpr float kEdgeScrollPx = 56.0f, kEdgeRowMs = 250.0f;  // Pointer edge-scroll strip and max speed at edge
 constexpr int kTitleLines = 3;
 
 bool contains(Rect r, float x, float y) { return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h; }
@@ -390,7 +390,7 @@ void MainScene::layoutBar(const UiContext& ctx) {
     if (a.x + a.w > ctx.width - margin + target) target = a.x + a.w - (ctx.width - margin);
     if (a.x - margin < target) target = a.x - margin;
     if (target < 0.0f) target = 0.0f;
-    if (target != barScroll_.target()) barScroll_.to(target, kAnimMs);
+    if (target != barScroll_.target()) barScroll_.to(target);
 }
 
 void MainScene::refreshTexts(const UiContext& ctx) {
@@ -444,11 +444,16 @@ void MainScene::handlePointer(const UiContext& ctx, const InputFrame& in, float 
             }
         }
     } else {
-        // M23: Randstreifen oben/unten scrollen stetig, schneller zum Rand hin (höchstens eine Reihe je 0,25 s).
+        // Smooth quadratic edge-scroll near top/bottom of grid viewport (max ~1 row per 0.25 s at edge).
         const float top = grid_.viewTop(), bottom = viewBottom;
         float depth = 0.0f;
-        if (y < top + kEdgeScrollPx) depth = -(top + kEdgeScrollPx - y) / kEdgeScrollPx;
-        else if (y > bottom - kEdgeScrollPx) depth = (y - (bottom - kEdgeScrollPx)) / kEdgeScrollPx;
+        if (y < top + kEdgeScrollPx) {
+            const float d = (top + kEdgeScrollPx - y) / kEdgeScrollPx;
+            depth = -(0.2f * d + 0.8f * d * d);
+        } else if (y > bottom - kEdgeScrollPx) {
+            const float d = (y - (bottom - kEdgeScrollPx)) / kEdgeScrollPx;
+            depth = 0.2f * d + 0.8f * d * d;
+        }
         bool scrolled = false;
         if (depth != 0.0f) {
             const float before = grid_.targetScroll();
@@ -550,7 +555,7 @@ void MainScene::update(const UiContext& ctx, const InputFrame& in, float dtMs, S
     deriveSound(out, (grid_.focus() != focusBefore && grid_.focus() >= 0) || barIndex_ != barBefore);
 
     layoutBar(ctx);
-    if (grid_.targetScroll() != scroll_.target()) scroll_.to(grid_.targetScroll(), kAnimMs);
+    if (grid_.targetScroll() != scroll_.target()) scroll_.to(grid_.targetScroll());
     if (grid_.focus() != animFocus_) {
         animFocus_ = grid_.focus();
         focusAnim_.snap(0.0f);
@@ -765,6 +770,25 @@ void MainScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
         const char* empty = searchActive_ && bar_[barIndex_].kind == BarKind::Search ? tr(Str::NoResults) : tr(Str::NoGames);
         const float w = gfx::measureText(f, empty);
         gfx::drawText(dl, f, (ctx.width - w) / 2, viewTop + grid_.viewHeight() / 2, empty, t.textMuted);
+    }
+
+    const float maxScroll = grid_.maxScroll();
+    if (maxScroll > 0.0f) {
+        const float trackTop = viewTop + 10.0f;
+        const float trackH = viewBottom - viewTop - 20.0f;
+        if (trackH > 24.0f) {
+            const float totalH = (viewBottom - viewTop) + maxScroll;
+            const float thumbH = std::max(28.0f, trackH * ((viewBottom - viewTop) / totalH));
+            const float frac = std::clamp(scroll / maxScroll, 0.0f, 1.0f);
+            const float thumbY = trackTop + frac * (trackH - thumbH);
+            const float trackX = ctx.width - 8.0f;
+            Color trackCol = t.barBorder;
+            trackCol.a = static_cast<u8>(trackCol.a / 2);
+            gfx::roundRect(dl, *ctx.shapes, Rect{trackX, trackTop, 4.0f, trackH}, 2.0f, trackCol);
+            Color thumbCol = t.accent;
+            thumbCol.a = 190;
+            gfx::roundRect(dl, *ctx.shapes, Rect{trackX, thumbY, 4.0f, thumbH}, 2.0f, thumbCol);
+        }
     }
 
     drawTopBar(ctx, dl);

@@ -158,3 +158,18 @@ TEST_CASE("formatBytes: B, KB, MB mit Dezimalzeichen je Sprache") {
     CHECK(formatBytes(1572864) == "1.5 MB");
     setLanguage(saved);
 }
+
+TEST_CASE_FIXTURE(Fixture, "Saves: pointer hover/click selects backup row") {
+    SavesScene s;
+    s.open(kGame, okView(3));
+    CHECK(s.selectedBackup() == 0);
+    const gfx::Rect r2 = s.rowRect(ctx, 2);
+    InputFrame f;
+    f.pointerValid = true;
+    f.pointerMoved = true;
+    f.pointerX = r2.x + r2.w / 2.0f;
+    f.pointerY = r2.y + r2.h / 2.0f;
+    const SceneRequests res = step(s, f);
+    CHECK(s.selectedBackup() == 2);
+    CHECK(res.sound == UiSound::Move);
+}

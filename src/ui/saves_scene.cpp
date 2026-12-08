@@ -1,5 +1,6 @@
 #include "ui/saves_scene.hpp"
 
+#include <algorithm>
 #include <cstdio>
 #include <utility>
 
@@ -13,7 +14,7 @@ using gfx::FontSize;
 using gfx::FontWeight;
 using gfx::Rect;
 
-constexpr float kCardMaxW = 560.0f, kCardMaxH = 400.0f, kPad = 24.0f, kRowH = 26.0f, kButtonH = 44.0f,
+constexpr float kCardMaxW = 560.0f, kCardMaxH = 416.0f, kPad = 24.0f, kRowH = 28.0f, kButtonH = 42.0f,
                 kButtonGap = 12.0f;
 
 bool contains(Rect r, float x, float y) { return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h; }
@@ -117,7 +118,18 @@ Rect SavesScene::buttonRect(const UiContext& ctx, int b) const {
     const Rect c = cardRect(ctx);
     const float inner = c.w - 2 * kPad;
     const float bw = (inner - (kButtonCount - 1) * kButtonGap) / kButtonCount;
-    return Rect{c.x + kPad + static_cast<float>(b) * (bw + kButtonGap), c.y + c.h - kPad - kButtonH, bw, kButtonH};
+    return Rect{c.x + kPad + static_cast<float>(b) * (bw + kButtonGap), c.y + c.h - kPad - 18.0f - kButtonH, bw, kButtonH};
+}
+
+Rect SavesScene::rowRect(const UiContext& ctx, int index) const {
+    const Rect c = cardRect(ctx);
+    const gfx::FontFace& head = ctx.fonts->face(FontSize::Title, FontWeight::Medium);
+    const gfx::FontFace& body = ctx.fonts->face(FontSize::Body, FontWeight::Regular);
+    float y = c.y + kPad + head.lineHeight + 4.0f;
+    if (!view_.location.empty()) y += body.lineHeight;
+    y += body.lineHeight + 10.0f;
+    const float sb = static_cast<int>(view_.backups.size()) > kVisibleRows ? 10.0f : 0.0f;
+    return Rect{c.x + kPad, y + static_cast<float>(index - scroll_) * kRowH, c.w - 2 * kPad - sb, kRowH};
 }
 
 void SavesScene::update(const UiContext& ctx, const InputFrame& in, float, SceneRequests& out) {
@@ -146,10 +158,22 @@ void SavesScene::update(const UiContext& ctx, const InputFrame& in, float, Scene
         }
     }
     int hit = -1;
+    int hitRow = -1;
     if (in.pointerValid) {
         for (int b = 0; b < kButtonCount; ++b)
             if (buttonUsable(b) && contains(buttonRect(ctx, b), in.pointerX, in.pointerY)) hit = b;
         if (in.pointerMoved && hit >= 0) focus_ = hit;
+        for (int i = scroll_; i < n && i < scroll_ + kVisibleRows; ++i)
+            if (contains(rowRect(ctx, i), in.pointerX, in.pointerY)) hitRow = i;
+        if (in.pointerMoved && hitRow >= 0 && hitRow != selected_) {
+            selected_ = hitRow;
+            out.sound = UiSound::Move;
+        }
+    }
+    if (in.pressed(Action::Confirm) && in.pointerValid && hit < 0 && hitRow >= 0) {
+        selected_ = hitRow;
+        out.sound = UiSound::Move;
+        return;
     }
     if (!in.pressed(Action::Confirm) || focus_ < 0 || !buttonEnabled(focus_)) return;
     if (in.pointerValid && hit < 0) return;  // mit sichtbarem Zeiger zählt A nur auf einem Knopf
@@ -165,55 +189,80 @@ void SavesScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
     const gfx::AtlasShapes& s = *ctx.shapes;
     gfx::fillRect(dl, s, Rect{0, 0, ctx.width, ctx.height}, t.overlayDim);
     const Rect c = cardRect(ctx);
-    gfx::roundRect(dl, s, c, 16.0f, t.bg);
+    gfx::wiiPanel(dl, s, c, 18.0f, t.bg, t.barBorder);
     const gfx::FontFace& head = ctx.fonts->face(FontSize::Title, FontWeight::Medium);
     const gfx::FontFace& body = ctx.fonts->face(FontSize::Body, FontWeight::Regular);
+    const gfx::FontFace& small = ctx.fonts->face(FontSize::Small, FontWeight::Regular);
     const float x = c.x + kPad, w = c.w - 2 * kPad;
     float y = c.y + kPad;
 
+    // Header: title on left, auto-backup badge on right.
+    const char* autoTxt = tr(view_.autoBackup ? Str::SavesAutoOn : Str::SavesAutoOff);
+    const float badgeW = gfx::measureText(small, autoTxt) + 16.0f;
+    const Rect badge{c.x + c.w - kPad - badgeW, y + 1.0f, badgeW, 22.0f};
+    gfx::roundRect(dl, s, badge, 11.0f, view_.autoBackup ? t.accentSoft : t.tile);
+    gfx::drawText(dl, small, badge.x + 8.0f, badge.y + badge.h / 2.0f + (small.ascent - small.descent) / 2.0f,
+                  autoTxt, view_.autoBackup ? t.accentSoftText : t.textMuted);
+
     char title[160];
     std::snprintf(title, sizeof title, tr(Str::SavesTitle), title_.c_str());
-    gfx::drawTextEllipsis(dl, head, x, y + head.ascent, w, title, t.text);
+    gfx::drawTextEllipsis(dl, head, x, y + head.ascent, w - badgeW - 10.0f, title, t.text);
     y += head.lineHeight + 4.0f;
     if (!view_.location.empty()) {
-        gfx::drawTextEllipsis(dl, body, x, y + body.ascent, w, view_.location, t.textMuted);
+        gfx::drawTextEllipsis(dl, small, x, y + small.ascent, w, view_.location, t.textMuted);
         y += body.lineHeight;
     }
     gfx::drawTextEllipsis(dl, body, x, y + body.ascent, w, stateText(), t.text2);
-    y += body.lineHeight + 8.0f;
+    y += body.lineHeight + 10.0f;
 
-    // Sicherungen: höchstens kVisibleRows, die gewählte hervorgehoben
+    // Backups list with selection highlight and scrollbar when needed.
+    const int n = static_cast<int>(view_.backups.size());
+    const float listTop = y;
+    const float listW = n > kVisibleRows ? (w - 10.0f) : w;
     if (view_.backups.empty()) {
         gfx::drawTextEllipsis(dl, body, x, y + body.ascent, w, tr(Str::SavesNoBackup), t.textMuted);
     } else {
-        const int n = static_cast<int>(view_.backups.size());
         for (int i = scroll_; i < n && i < scroll_ + kVisibleRows; ++i) {
-            const Rect row{x, y, w, kRowH};
+            const Rect row{x, y, listW, kRowH};
             const bool sel = i == selected_;
-            if (sel) gfx::roundRect(dl, s, row, kRowH / 2, t.accentSoft);
-            gfx::drawTextEllipsis(dl, body, x + 12.0f, y + kRowH / 2 + (body.ascent - body.descent) / 2, w - 24.0f,
-                                  view_.backups[static_cast<std::size_t>(i)], sel ? t.accentSoftText : t.text);
+            if (sel) gfx::roundRect(dl, s, Rect{row.x, row.y + 1.0f, row.w, row.h - 2.0f}, (row.h - 2.0f) / 2.0f, t.accentSoft);
+            gfx::drawTextEllipsis(dl, body, x + 12.0f, y + kRowH / 2.0f + (body.ascent - body.descent) / 2.0f,
+                                  listW - 24.0f, view_.backups[static_cast<std::size_t>(i)],
+                                  sel ? t.accentSoftText : t.text);
             y += kRowH;
+        }
+        if (n > kVisibleRows) {
+            const float trackX = x + w - 4.0f;
+            const float trackH = static_cast<float>(kVisibleRows) * kRowH - 4.0f;
+            const float thumbH = std::max(20.0f, trackH * (static_cast<float>(kVisibleRows) / static_cast<float>(n)));
+            const float frac = static_cast<float>(scroll_) / static_cast<float>(n - kVisibleRows);
+            Color trackCol = t.barBorder;
+            trackCol.a = static_cast<u8>(trackCol.a / 2);
+            gfx::roundRect(dl, s, Rect{trackX, listTop + 2.0f, 4.0f, trackH}, 2.0f, trackCol);
+            gfx::roundRect(dl, s, Rect{trackX, listTop + 2.0f + frac * (trackH - thumbH), 4.0f, thumbH}, 2.0f, t.accent);
         }
     }
 
     const float buttonsTop = buttonRect(ctx, 0).y;
     if (!status_.empty())
-        gfx::drawTextEllipsis(dl, body, x, buttonsTop - 8.0f - body.descent, w, status_, t.text2);
-    if (!hasButtons()) return;
-    const gfx::FontFace& label = ctx.fonts->face(FontSize::Body, FontWeight::Medium);
-    for (int b = 0; b < kButtonCount; ++b) {
-        const Rect r = buttonRect(ctx, b);
-        const bool enabled = buttonEnabled(b);
-        const bool focus = enabled && b == focus_;
-        gfx::roundRect(dl, s, r, kButtonH / 2, focus ? t.accent : enabled ? t.accentSoft : t.tile);
-        const char* text = tr(kLabels[b]);
-        const float inner = r.w - 16.0f;
-        const float tw = gfx::measureText(label, text);
-        gfx::drawTextEllipsis(dl, label, tw < inner ? r.x + (r.w - tw) / 2 : r.x + 8.0f,
-                              r.y + r.h / 2 + (label.ascent - label.descent) / 2, inner, text,
-                              focus ? t.onAccent : enabled ? t.accentSoftText : t.textMuted);
+        gfx::drawTextEllipsis(dl, body, x, buttonsTop - 8.0f - body.descent, w, status_, t.accent);
+    if (hasButtons()) {
+        const gfx::FontFace& label = ctx.fonts->face(FontSize::Body, FontWeight::Medium);
+        for (int b = 0; b < kButtonCount; ++b) {
+            const Rect r = buttonRect(ctx, b);
+            const bool enabled = buttonEnabled(b);
+            const bool focus = enabled && b == focus_;
+            gfx::wiiButton(dl, s, r, kButtonH / 2.0f, focus ? t.accent : enabled ? t.accentSoft : t.tile, t.barBorder,
+                           focus, t.accent);
+            const char* text = tr(kLabels[b]);
+            const float inner = r.w - 16.0f;
+            const float tw = gfx::measureText(label, text);
+            gfx::drawTextEllipsis(dl, label, tw < inner ? r.x + (r.w - tw) / 2.0f : r.x + 8.0f,
+                                  r.y + r.h / 2.0f + (label.ascent - label.descent) / 2.0f, inner, text,
+                                  focus ? t.onAccent : enabled ? t.accentSoftText : t.textMuted);
+        }
     }
+    gfx::drawTextEllipsis(dl, small, x, c.y + c.h - 10.0f - small.descent, w, tr(Str::SavesHelp), t.textMuted);
 }
 
 }  // namespace nl::ui

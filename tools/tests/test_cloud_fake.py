@@ -66,13 +66,13 @@ class FakeDriveTest(unittest.TestCase):
         return tok
 
     def folder(self, token: str) -> str:
-        q = "name='newlauncher' and mimeType='application/vnd.google-apps.folder' and 'root' in parents and trashed=false"
+        q = "name='rivo' and mimeType='application/vnd.google-apps.folder' and 'root' in parents and trashed=false"
         _, _, body = self.call("GET", "/drive/v3/files?q=" + urllib.parse.quote(q) + "&fields=files(id)", token=token)
         files = json.loads(body)["files"]
         if files:
             return files[0]["id"]
         status, _, body = self.call("POST", "/drive/v3/files?fields=id",
-                                    json.dumps({"name": "newlauncher",
+                                    json.dumps({"name": "rivo",
                                                 "mimeType": "application/vnd.google-apps.folder"}).encode(),
                                     {"Content-Type": "application/json"}, token=token)
         self.assertEqual(status, 200)

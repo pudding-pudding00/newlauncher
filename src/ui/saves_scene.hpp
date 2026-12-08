@@ -21,6 +21,7 @@ struct SavesView {
     State state = State::Unknown;
     std::vector<std::string> backups;  // Anzeigetexte, neueste zuerst; Index = selectedBackup()
     bool busy = false;
+    bool autoBackup = true;
 };
 
 class SavesScene final : public Scene {
@@ -45,6 +46,7 @@ public:
     bool isOverlay() const override { return true; }
 
     gfx::Rect buttonRect(const UiContext& ctx, int b) const;
+    gfx::Rect rowRect(const UiContext& ctx, int index) const;
 
 private:
     bool buttonUsable(int b) const;  // ohne Rücksicht auf busy

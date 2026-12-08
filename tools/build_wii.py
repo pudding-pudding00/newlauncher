@@ -1,4 +1,4 @@
-"""Baut newlauncher.dol (Preset `wii`). Aufruf: python tools/build_wii.py [--no-tls]
+"""Baut rivo.dol (Preset `wii`). Aufruf: python tools/build_wii.py [--no-tls]
 
 Mit TLS nach build/wii, ohne TLS nach build/wii-notls (Smokes und Deploy nehmen build/wii)."""
 
@@ -15,7 +15,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="Wii-Build von newlauncher")
+    ap = argparse.ArgumentParser(description="Wii-Build von rivo")
     ap.add_argument("--no-tls", action="store_true", help="ohne HTTPS bauen (NL_TLS=OFF)")
     ap.add_argument("--dolphin-dev-tls", action="store_true",
                     help="DEV ONLY: build/wii-dolphin mit WTLS_DOLPHIN_DEV_ENTROPY=ON")

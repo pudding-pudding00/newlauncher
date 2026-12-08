@@ -266,7 +266,7 @@ void orderCoverJobs(std::vector<CoverJob>& jobs) {
 }
 
 std::string missingListPath(std::string_view libRoot) {
-    return std::string(libRoot) + "/newlauncher/cache/covers/missing.txt";
+    return std::string(libRoot) + "/rivo/cache/covers/missing.txt";
 }
 
 std::vector<std::string> parseMissingList(std::string_view text) {
@@ -323,7 +323,7 @@ std::unordered_set<std::string> existingCoverFiles(FileSystem& fs, std::string_v
             if (info.id != Console::Channel) consoles.push_back(info.key);
         }
     }
-    for (const char* base : {"/newlauncher/covers_src/", "/newlauncher/cache/covers/"}) {
+    for (const char* base : {"/rivo/covers_src/", "/rivo/cache/covers/"}) {
         for (const char* console : consoles) {
             const std::string dir = root + base + console;
             auto entries = fs.list(dir);

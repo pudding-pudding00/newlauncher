@@ -1,12 +1,12 @@
 """Baut das Release-ZIP (Spec v2 3.4).
 
-    python tools/make_release.py --out dist/newlauncher-<version>.zip [--dol build/wii/newlauncher.dol]
+    python tools/make_release.py --out dist/rivo-<version>.zip [--dol build/wii/rivo.dol]
 
-Inhalt: apps/newlauncher/{boot.dol, meta.xml, icon.png, LICENSE.txt, THIRD_PARTY.txt}. meta.xml und
-icon.png kommen aus dist/apps/newlauncher/, soweit vorhanden. Der Quelltext steht im Git-Tag des Releases.
+Inhalt: apps/rivo/{boot.dol, meta.xml, icon.png, LICENSE.txt, THIRD_PARTY.txt}. meta.xml und
+icon.png kommen aus dist/apps/rivo/, soweit vorhanden. Der Quelltext steht im Git-Tag des Releases.
 
 Daneben entsteht update.ini (M20, Selbst-Update): Version, ZIP-Name und -Größe, entpackte Größe. Beide Dateien
-kommen als Assets ins GitHub-Release; newlauncher liest .../releases/latest/download/update.ini.
+kommen als Assets ins GitHub-Release; rivo liest .../releases/latest/download/update.ini.
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from pathlib import Path
 
 from notices import REPO_ROOT, write_notices
 
-APP = "apps/newlauncher"
+APP = "apps/rivo"
 
 
 def cmake_version(root: Path) -> str | None:
@@ -29,7 +29,7 @@ def cmake_version(root: Path) -> str | None:
         text = (root / "CMakeLists.txt").read_text(encoding="utf-8")
     except OSError:
         return None
-    m = re.search(r"project\(\s*newlauncher\s+VERSION\s+([0-9.]+)", text)
+    m = re.search(r"project\(\s*rivo\s+VERSION\s+([0-9.]+)", text)
     return m.group(1) if m else None
 
 
@@ -79,7 +79,7 @@ def main(argv: list[str] | None = None) -> int:
         print("--zip-base-url must start with https:// (the launcher downloads over HTTPS only)")
         return 1
     version = args.version or cmake_version(args.root) or "0.0.0"
-    dol = args.dol or args.root / "build/wii/newlauncher.dol"
+    dol = args.dol or args.root / "build/wii/rivo.dol"
     if not dol.is_file():
         print(f"DOL nicht gefunden: {dol} (python tools/build_wii.py)")
         return 1

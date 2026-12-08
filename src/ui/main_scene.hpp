@@ -133,7 +133,8 @@ private:
     GridModel grid_;
     float gridWidth_ = 0.0f, gridHeight_ = 0.0f;
     std::vector<float> tileHeights_;  // M24: Kachelhöhe je Spiel in gemischten Listen
-    Tween scroll_, barScroll_, focusAnim_;
+    SmoothValue scroll_{55.0f}, barScroll_{60.0f};
+    Tween focusAnim_;
     int animFocus_ = -1;
 
     Hover hover_ = Hover::None;

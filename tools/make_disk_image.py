@@ -70,7 +70,7 @@ def plan(sizes: list[tuple[str, int]]) -> list[Part]:
 def build_mbr(parts: list[Part]) -> bytes:
     mbr = bytearray(512)
     for i, p in enumerate(parts):
-        # CHS-Felder bleiben 0; libogc, libfat, libntfs und newlauncher lesen nur LBA.
+        # CHS-Felder bleiben 0; libogc, libfat, libntfs und rivo lesen nur LBA.
         struct.pack_into("<B3sB3sII", mbr, 446 + 16 * i, 0, b"\0\0\0", p.type, b"\0\0\0", p.lba, p.sectors)
     mbr[510:512] = b"\x55\xaa"
     return bytes(mbr)

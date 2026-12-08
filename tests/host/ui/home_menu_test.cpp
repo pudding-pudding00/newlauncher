@@ -196,3 +196,32 @@ TEST_CASE_FIXTURE(Fixture, "Klänge: rechts Move, B Back, Kachel Confirm, Einste
     CHECK(step(m, action(Action::Confirm)).sound == UiSound::Open);
     CHECK(step(m, action(Action::Back)).sound == UiSound::Back);
 }
+
+TEST_CASE_FIXTURE(Fixture, "HomeMenu: Up/Down moves between top and bottom tile rows") {
+    HomeMenu m;
+    m.onEnter();
+    CHECK(m.focus() == 0);
+    step(m, action(Action::Down));
+    CHECK(m.focus() == 3);
+    step(m, action(Action::Right));
+    CHECK(m.focus() == 4);
+    step(m, action(Action::Up));
+    CHECK(m.focus() == 2);
+    step(m, action(Action::Down));
+    CHECK(m.focus() == 4);
+    step(m, action(Action::Left));
+    CHECK(m.focus() == 3);
+    step(m, action(Action::Up));
+    CHECK(m.focus() == 0);
+}
+
+TEST_CASE_FIXTURE(Fixture, "HomeMenu: clicking Close button in header pops overlay") {
+    HomeMenu m;
+    m.onEnter();
+    const gfx::Rect cr = m.closeRect(ctx);
+    step(m, pointer(cr.x + cr.w / 2, cr.y + cr.h / 2, true));
+    const SceneRequests r = step(m, pointer(cr.x + cr.w / 2, cr.y + cr.h / 2, false, kConfirm));
+    CHECK(r.pop);
+    CHECK(r.command == AppCommand::None);
+    CHECK(r.sound == UiSound::Back);
+}

@@ -82,7 +82,7 @@ TEST_CASE("drive: fehlender Ordner wird angelegt, danach stat NotFound") {
     CHECK(r.drive.stat("wii-RMCP", e, r.cancel) == CloudStatus::NotFound);
     CHECK(r.http.done());
     // Ordnersuche: Name, Typ, nicht im Papierkorb; Anlegen mit Ordner-MIME-Typ
-    CHECK(r.http.seen[0].url.find("newlauncher") != std::string::npos);
+    CHECK(r.http.seen[0].url.find("rivo") != std::string::npos);
     CHECK(r.http.seen[0].url.find("trashed%3Dfalse") != std::string::npos);
     CHECK(bodyText(r.http.seen[1]).find("application/vnd.google-apps.folder") != std::string::npos);
     // stat sucht im Ordner F1 nach wii-RMCP.zip

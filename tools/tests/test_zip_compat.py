@@ -13,7 +13,7 @@ class ZipCompatTest(unittest.TestCase):
             self.skipTest("Host-Tests noch nicht gelaufen")
         with zipfile.ZipFile(SAMPLE) as z:
             self.assertIsNone(z.testzip())
-            self.assertEqual(z.namelist(), ["newlauncher-save.ini", "a/b.bin", "c.raw"])
+            self.assertEqual(z.namelist(), ["rivo-save.ini", "a/b.bin", "c.raw"])
             self.assertEqual(z.read("a/b.bin"), b"Spielstand " * 100)
             self.assertEqual(z.read("c.raw"), bytes(5000))
             self.assertEqual(z.getinfo("a/b.bin").compress_type, zipfile.ZIP_DEFLATED)

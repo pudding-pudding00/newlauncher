@@ -33,7 +33,8 @@ void stepThemePack(Config& c, std::span<const std::string> packs, int dir) {
 
 bool isAction(SettingRow r) {
     return r == SettingRow::Rescan || r == SettingRow::FetchCovers || r == SettingRow::ClearCovers || r == SettingRow::VcMap ||
-           r == SettingRow::Emulators || r == SettingRow::WiiGames || r == SettingRow::GcGames || r == SettingRow::Cloud ||
+           r == SettingRow::Emulators || r == SettingRow::WiiGames || r == SettingRow::GcGames ||
+           r == SettingRow::BackupAllSaves || r == SettingRow::Cloud ||
            r == SettingRow::Parental || r == SettingRow::Transfer || r == SettingRow::WadManager ||
            r == SettingRow::Setup || r == SettingRow::SysInfo || r == SettingRow::About ||
            r == SettingRow::SelfUpdate || r == SettingRow::Restart;
@@ -51,6 +52,7 @@ void stepSetting(Config& c, SettingRow r, int dir) {
         case SettingRow::Sounds: c.sounds = !c.sounds; break;
         case SettingRow::Banners: c.banners = !c.banners; break;
         case SettingRow::CoverAuto: c.coverAuto = !c.coverAuto; break;
+        case SettingRow::AutoSaveBackup: c.autoSaveBackup = !c.autoSaveBackup; break;
         case SettingRow::CoverStorage:
             c.coverStorage = c.coverStorage == CoverStorage::Sd ? CoverStorage::Device : CoverStorage::Sd;
             break;
@@ -83,6 +85,7 @@ void stepSetting(Config& c, SettingRow r, int dir) {
         case SettingRow::Emulators:
         case SettingRow::WiiGames:
         case SettingRow::GcGames:
+        case SettingRow::BackupAllSaves:
         case SettingRow::Cloud:
         case SettingRow::Parental:
         case SettingRow::Transfer:

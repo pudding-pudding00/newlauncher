@@ -38,7 +38,7 @@ jobs:
         env:
           TAG: ${{ inputs.tag || github.ref_name }}
         run: |
-          VER=$(sed -n 's/^project(newlauncher VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          VER=$(sed -n 's/^project(rivo VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
           echo "tag=$TAG version=$VER"
           [ "$TAG" = "v$VER" ] || { echo "::error::tag $TAG does not match CMakeLists.txt version $VER"; exit 1; }
           echo "version=$VER" >> "$GITHUB_OUTPUT"
@@ -51,11 +51,11 @@ jobs:
         shell: bash
         run: |
           VER="${{ steps.ver.outputs.version }}"
-          python3 tools/make_release.py --out "out/newlauncher-$VER.zip"
-          cd out && sha256sum "newlauncher-$VER.zip" update.ini > SHA256SUMS
+          python3 tools/make_release.py --out "out/rivo-$VER.zip"
+          cd out && sha256sum "rivo-$VER.zip" update.ini > SHA256SUMS
       - uses: actions/upload-artifact@v7
         with:
-          name: newlauncher-release
+          name: rivo-release
           path: out/
           if-no-files-found: error
 
@@ -70,7 +70,7 @@ jobs:
           ref: ${{ inputs.tag || github.ref }}
       - uses: actions/download-artifact@v8
         with:
-          name: newlauncher-release
+          name: rivo-release
           path: out
       - name: Release notes from CHANGELOG.md
         run: |
@@ -91,5 +91,5 @@ jobs:
             gh release upload "$TAG" out/* --clobber
           else
             gh release create "$TAG" out/* --draft --verify-tag \
-              --title "newlauncher $VER" --notes-file notes.md
+              --title "rivo $VER" --notes-file notes.md
           fi

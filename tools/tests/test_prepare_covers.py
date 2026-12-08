@@ -63,9 +63,9 @@ class PrepareCoversTest(unittest.TestCase):
                 (lib / rel).parent.mkdir(parents=True, exist_ok=True)
                 (lib / rel).write_bytes(b"")
             counts = pc.main([str(lib)], fetch=fetch)
-            target = lib / "newlauncher/covers_src/nes/Super Mario Bros. (World).png"
+            target = lib / "rivo/covers_src/nes/Super Mario Bros. (World).png"
             self.assertEqual(target.read_bytes(), png)
-            self.assertFalse((lib / "newlauncher/covers_src/nes/Zelda (Europe).png").exists())
+            self.assertFalse((lib / "rivo/covers_src/nes/Zelda (Europe).png").exists())
             self.assertEqual(counts, {"ok": 1, "vorhanden": 0, "fehlt": 2})
             self.assertEqual(len(calls), 3)
 

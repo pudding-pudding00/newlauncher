@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-LINK_TARGETS = ("newlauncher", "nl_game_booter")
+LINK_TARGETS = ("rivo", "nl_game_booter")
 # Teil der Toolchain (newlib/libgcc/libstdc++), keine Drittkomponente des Releases.
 SYSTEM_LIBS = {"m", "c", "gcc", "stdc++", "sysbase", "supc++", "g"}
 # Ordner unter third_party/, die nur Tests dienen und nicht verteilt werden.

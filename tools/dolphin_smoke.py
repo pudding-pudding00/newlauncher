@@ -35,15 +35,15 @@ from wii_title import TEST_CHANNEL_ID, TEST_CHANNEL_NAMES, install_channel
 DEFAULT_MARKERS = ["NL_READY"]
 
 # --expect-sysinfo (M13): die Datei zum Weitergeben darf keine MAC- und keine IPv4-Adresse enthalten.
-SYSINFO_REL = "newlauncher/sysinfo.txt"
-CONFIG_REL = "newlauncher/config.ini"
-GAMES_REL = "newlauncher/games.ini"  # Spieloptionen pro Spiel (M14)
-THEMES_REL = "newlauncher/themes"  # Theme-Pakete (M17)
-CATEGORIES_REL = "newlauncher/categories.ini"  # eigene Kategorien (M17)
-STATS_REL = "newlauncher/stats.ini"  # Spielstatistik (M17)
+SYSINFO_REL = "rivo/sysinfo.txt"
+CONFIG_REL = "rivo/config.ini"
+GAMES_REL = "rivo/games.ini"  # Spieloptionen pro Spiel (M14)
+THEMES_REL = "rivo/themes"  # Theme-Pakete (M17)
+CATEGORIES_REL = "rivo/categories.ini"  # eigene Kategorien (M17)
+STATS_REL = "rivo/stats.ini"  # Spielstatistik (M17)
 # Zwei gültige Tokens und ein kaputter (ohne #): der Launcher meldet genau eine NL_THEME_BAD-Zeile.
 SMOKE_THEME_INI = "[light]\nbar = #123456\naccent = #ABCDEF\nbar_border = fff\n"
-DEBUG_INI_REL = "newlauncher/debug.ini"  # [debug] ohne config.ini (--fresh-data, M13)
+DEBUG_INI_REL = "rivo/debug.ini"  # [debug] ohne config.ini (--fresh-data, M13)
 _MAC_RE = re.compile(r"[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}")
 _IPV4_RE = re.compile(r"\b\d{1,3}(\.\d{1,3}){3}\b")
 
@@ -85,7 +85,7 @@ def write_multi_layout(sd: Path) -> None:
     (sd / MULTI_ROM).write_bytes(rom)
     with zipfile.ZipFile(sd / MULTI_ZIP, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("Metroid (Test).nes", rom)
-    with (sd / "newlauncher/config.ini").open("a", encoding="utf-8", newline="\n") as f:
+    with (sd / "rivo/config.ini").open("a", encoding="utf-8", newline="\n") as f:
         f.write(MULTI_INI)
 
 
@@ -113,7 +113,7 @@ def write_cover_server_files(root: Path) -> None:
 
 # Selbst erzeugte Gecko-Codeliste (M15); "html" simuliert eine Fehlerseite statt einer Liste.
 CHEAT_SERVER_ID6 = "RMCP01"
-CHEAT_TXT_REL = f"newlauncher/codes/{CHEAT_SERVER_ID6}.txt"
+CHEAT_TXT_REL = f"rivo/codes/{CHEAT_SERVER_ID6}.txt"
 SD_SETTLE_SECONDS = 3.0  # Wartezeit nach dem Marker, bis Dolphin die SD-Schreibzugriffe abgelegt hat
 
 
@@ -148,7 +148,7 @@ def write_emu_server_files(root: Path, dol: Path) -> None:
              "=Emulators=",
              f"{EMU_SERVER_APP} {EMU_SERVER_TIMESTAMP} 0 {unzipped} dol {zip_path.stat().st_size} 0 0 wwwwngcs "
              f"/{EMU_SERVER_APP};/apps/{EMU_SERVER_APP}; . .",
-             "FCE Ultra GX", "newlauncher-Test", "9.9-test", str(unzipped), "Nintendo Emulator",
+             "FCE Ultra GX", "rivo-Test", "9.9-test", str(unzipped), "Nintendo Emulator",
              "Test-Paket aus dolphin_smoke.py."]
     (root / "hbb/listv036.txt").write_bytes(("\r\n".join(lines) + "\r\n").encode("utf-8"))
 
@@ -156,7 +156,7 @@ def write_emu_server_files(root: Path, dol: Path) -> None:
 UPDATE_SERVER_VERSION = "99.0.0"
 
 
-# M20: Rückkehr-Stub. Erster Lauf startet die ROM, argv_echo ruft exit(); der Stub lädt newlauncher von der SD,
+# M20: Rückkehr-Stub. Erster Lauf startet die ROM, argv_echo ruft exit(); der Stub lädt rivo von der SD,
 # der zweite Lauf meldet den Stub und überspringt den Autostart.
 RETURN_STUB_ROM = "gb/Tetris (World) (Rev 1).gb"
 RETURN_STUB_MARKERS = ["NL_RETURN_STUB installed", "NL_ARGV 3 --exit", "NL_ARGV exit",
@@ -164,13 +164,13 @@ RETURN_STUB_MARKERS = ["NL_RETURN_STUB installed", "NL_ARGV 3 --exit", "NL_ARGV 
 
 
 def write_update_server_files(root: Path, dol: Path) -> None:
-    """M20: rel/update.ini und rel/newlauncher-<v>.zip wie aus make_release.py; boot.dol ist argv_echo, damit
+    """M20: rel/update.ini und rel/rivo-<v>.zip wie aus make_release.py; boot.dol ist argv_echo, damit
     der Neustart nach dem Update sichtbar in der neuen DOL landet."""
     rel = root / "rel"
     rel.mkdir(parents=True, exist_ok=True)
-    zip_path = rel / f"newlauncher-{UPDATE_SERVER_VERSION}.zip"
-    entries = {"apps/newlauncher/boot.dol": dol.read_bytes(),
-               "apps/newlauncher/meta.xml": b"<app version=\"1\"><name>newlauncher</name></app>\n"}
+    zip_path = rel / f"rivo-{UPDATE_SERVER_VERSION}.zip"
+    entries = {"apps/rivo/boot.dol": dol.read_bytes(),
+               "apps/rivo/meta.xml": b"<app version=\"1\"><name>rivo</name></app>\n"}
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:
         for name, data in entries.items():
             z.writestr(name, data)
@@ -201,7 +201,7 @@ class _QuietHandler(http.server.SimpleHTTPRequestHandler):
 
 
 # Pfad der Test-CA auf der virtuellen SD ([debug] tls_ca); wird nach dem Lauf gelöscht.
-SD_TEST_CA = "newlauncher/test_ca.pem"
+SD_TEST_CA = "rivo/test_ca.pem"
 
 
 def ssl_server_context(cert: Path, key: Path) -> ssl.SSLContext:
@@ -260,10 +260,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--sd-layout", choices=["default", "multi"], default="default",
                         help="multi: zusätzlicher NES-Ordner emu/nes mit [paths] und ein ZIP-ROM (M12)")
     parser.add_argument("--games-ini", metavar="TEXT",
-                        help="Inhalt für newlauncher/games.ini (Spieloptionen, M14); ein wörtliches \\n trennt Zeilen. "
+                        help="Inhalt für rivo/games.ini (Spieloptionen, M14); ein wörtliches \\n trennt Zeilen. "
                              "Ohne die Option wird eine alte games.ini entfernt")
     parser.add_argument("--expect-games-ini", metavar="LINE", action="append", default=[],
-                        help="Zeile, die nach dem Lauf in newlauncher/games.ini im SD-Image stehen muss (M14, mehrfach)")
+                        help="Zeile, die nach dem Lauf in rivo/games.ini im SD-Image stehen muss (M14, mehrfach)")
     parser.add_argument("--config-append", metavar="TEXT",
                         help="Text, der vor dem [debug]-Block an config.ini angehängt wird (M14); \\n trennt Zeilen")
     parser.add_argument("--sd-disk", metavar="LAYOUT",
@@ -276,13 +276,13 @@ def main(argv: list[str] | None = None) -> int:
                         help="mit --sd-disk …,wbfs: Test-Disc in einen Slot der ersten WBFS-Partition (Reihenfolge = "
                              "Slot); :broken ohne Wii-Magic in der Disc-Kopf-Kopie (M16 Task 5)")
     parser.add_argument("--expect-stats", metavar="LINE", action="append", default=[],
-                        help="Zeile, die nach dem Lauf in newlauncher/stats.ini im SD-Image stehen muss (M17, mehrfach); "
+                        help="Zeile, die nach dem Lauf in rivo/stats.ini im SD-Image stehen muss (M17, mehrfach); "
                              "eine alte stats.ini wird vor jedem Lauf entfernt")
     parser.add_argument("--categories", metavar="TEXT",
-                        help="Inhalt für newlauncher/categories.ini (M17); ein wörtliches \\n trennt Zeilen. "
+                        help="Inhalt für rivo/categories.ini (M17); ein wörtliches \\n trennt Zeilen. "
                              "Ohne die Option wird eine alte categories.ini entfernt")
     parser.add_argument("--theme-pack", metavar="NAME",
-                        help="Fixture-Theme newlauncher/themes/NAME mit einem kaputten Token anlegen und in config.ini "
+                        help="Fixture-Theme rivo/themes/NAME mit einem kaputten Token anlegen und in config.ini "
                              "wählen; verlangt genau eine NL_THEME_BAD-Zeile (M17). Ohne die Option wird themes/ entfernt")
     parser.add_argument("--update-server", action="store_true",
                         help="M20: Selbst-Update von einem lokalen Server; A per Fernsteuerung, dann startet die "
@@ -291,7 +291,7 @@ def main(argv: list[str] | None = None) -> int:
                         help="Fernsteuerung an, dann über 127.0.0.1:4300 HELLO/GAMES/KEY/STATE/SHOT/PUT/LOG prüfen (M20)")
     parser.add_argument("--return-stub", action="store_true",
                         help="M20: GB-ROM mit argv_echo --exit starten; dessen exit() muss über den Rückkehr-Stub "
-                             "newlauncher neu laden")
+                             "rivo neu laden")
     parser.add_argument("--emunand", action="store_true",
                         help="Fixture-EmuNAND sd:/emunand mit Testkanal 000100014E4C5443 anlegen (M19)")
     parser.add_argument("--save-fixture", choices=save_smoke.FIXTURES,
@@ -493,7 +493,7 @@ def _build_sd_disk(layout: list[str], sd: Path, out: Path, isos: list[tuple[str,
     with tempfile.TemporaryDirectory(prefix="nl_sddisk_") as tmp:
         probe = Path(tmp) / "probe"
         probe.mkdir()
-        (probe / SD_DISK_PROBE).write_text("newlauncher M16\n", encoding="utf-8", newline="\n")
+        (probe / SD_DISK_PROBE).write_text("rivo M16\n", encoding="utf-8", newline="\n")
         specs = [("fat32", sd)] + [(kind, probe) for kind in layout[1:]]
         if isos:
             # Nur die erste NTFS-Partition bekommt die Test-ISOs; weitere bleiben reine Proben.
@@ -534,24 +534,24 @@ def _run(args: argparse.Namespace, markers: list[str], debug_lines: list[str]) -
                wii_root=user_dir / "Wii")
         if args.fixtures:
             # Ohne alten Index startet der Launcher mit einem vollständigen Scan der Fixtures.
-            (sd / "newlauncher/cache/index.bin").unlink(missing_ok=True)
+            (sd / "rivo/cache/index.bin").unlink(missing_ok=True)
         if args.emu_server:
             # Der Launcher installiert fceugx selbst; NES startet danach über die installierte DOL.
             shutil.rmtree(sd / f"apps/{EMU_SERVER_APP}", ignore_errors=True)
-            (sd / "newlauncher/emulators_installed.ini").unlink(missing_ok=True)
-            set_ini_value(sd / "newlauncher/emulators.ini", "nes", "dol", f"sd:/apps/{EMU_SERVER_APP}/boot.dol")
+            (sd / "rivo/emulators_installed.ini").unlink(missing_ok=True)
+            set_ini_value(sd / "rivo/emulators.ini", "nes", "dol", f"sd:/apps/{EMU_SERVER_APP}/boot.dol")
         if args.detect_emus:
             # Erkennung statt emulators.ini: FCE Ultra GX liegt als argv_echo in apps/fceugx/ (Spec v2 6.3).
             if not ARGV_ECHO_DOL.is_file():
                 print(f"SMOKE FEHLER: argv_echo.dol nicht gebaut: {ARGV_ECHO_DOL}")
                 return 2
-            (sd / "newlauncher/emulators.ini").unlink(missing_ok=True)
+            (sd / "rivo/emulators.ini").unlink(missing_ok=True)
             (sd / f"apps/{EMU_SERVER_APP}").mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ARGV_ECHO_DOL, sd / f"apps/{EMU_SERVER_APP}/boot.dol")
             (sd / f"apps/{EMU_SERVER_APP}/meta.xml").write_text(
                 "<app><name>FCE Ultra GX</name></app>", encoding="utf-8")
         if getattr(args, "return_stub", False):
-            set_ini_value(sd / "newlauncher/emulators.ini", "gb", "args", "{dir}|{file}|--exit")
+            set_ini_value(sd / "rivo/emulators.ini", "gb", "args", "{dir}|{file}|--exit")
         if getattr(args, "cheat_server", None):
             (sd / CHEAT_TXT_REL).unlink(missing_ok=True)  # sonst endet der Lauf mit „exists“
         if getattr(args, "sd_ca", None) is not None:
@@ -726,7 +726,7 @@ def _read_log_text(user_dir: Path) -> str:
 
 
 def _update_restart(user_dir: Path) -> list[str]:
-    """M20: Der Dialog „Version … ist installiert“ steht; A schließt ihn, newlauncher startet die neue boot.dol
+    """M20: Der Dialog „Version … ist installiert“ steht; A schließt ihn, rivo startet die neue boot.dol
     von der SD (hier argv_echo) mit --remote."""
     try:
         with RemoteClient("127.0.0.1", REMOTE_PORT, timeout=20) as c:
@@ -737,7 +737,7 @@ def _update_restart(user_dir: Path) -> list[str]:
     deadline = time.monotonic() + 45
     while time.monotonic() < deadline:
         text = log.read_text(encoding="utf-8", errors="replace")
-        if "NL_ARGV 1 --remote" in text and "NL_RESTART sd:/apps/newlauncher/boot.dol" in text:
+        if "NL_ARGV 1 --remote" in text and "NL_RESTART sd:/apps/rivo/boot.dol" in text:
             return []
         time.sleep(0.5)
     return ["NL_RESTART + NL_ARGV 1 --remote (neue DOL nach dem Update)"]
@@ -747,7 +747,7 @@ def _remote_session(user_dir: Path) -> list[str]:
     """M20: eine Sitzung gegen den Fernsteuerungs-Server; Dolphin reicht Wii-Sockets an den PC durch."""
     try:
         with RemoteClient("127.0.0.1", REMOTE_PORT, timeout=20) as c:
-            if not c.call("HELLO")[0].startswith("newlauncher "):
+            if not c.call("HELLO")[0].startswith("rivo "):
                 return ["REMOTE HELLO"]
             games = [ln for ln in c.call("GAMES")[1].decode().splitlines() if ln]
             if not games or any(ln.count("\t") != 2 for ln in games):
@@ -780,7 +780,7 @@ def _remote_session(user_dir: Path) -> list[str]:
                 return [f"REMOTE RESTART ({restarted}) lauscht nicht wieder"]
             time.sleep(0.5)
         with RemoteClient("127.0.0.1", REMOTE_PORT, timeout=20) as c:
-            if not c.call("HELLO")[0].startswith("newlauncher "):
+            if not c.call("HELLO")[0].startswith("rivo "):
                 return ["REMOTE HELLO nach RESTART"]
     except (RemoteError, OSError, KeyError, ValueError) as e:
         return [f"REMOTE {e}"]

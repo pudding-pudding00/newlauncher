@@ -13,7 +13,7 @@ using nl::test::MemFileSystem;
 
 namespace {
 
-constexpr std::string_view kData = "sd:/newlauncher";
+constexpr std::string_view kData = "sd:/rivo";
 constexpr u64 kNow = 1764115200;
 const std::string kDir = "nand:/title/00010000/524d4750/data";
 const std::string kAcct = "drive:4711";

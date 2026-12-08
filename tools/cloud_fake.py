@@ -35,7 +35,7 @@ from pathlib import Path
 
 SCOPE = "https://www.googleapis.com/auth/drive.file"
 ACCOUNT = "fakeperm01"
-META_NAME = "newlauncher-save.ini"
+META_NAME = "rivo-save.ini"
 FOLDER_MIME = "application/vnd.google-apps.folder"
 DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
 _SAFE_UNIT = re.compile(r"^[A-Za-z0-9_-]+$")
@@ -56,7 +56,7 @@ def content_hash(files: dict[str, bytes]) -> str:
 
 
 def zip_meta(data: bytes) -> dict[str, str]:
-    """[save]-Werte aus newlauncher-save.ini im ZIP."""
+    """[save]-Werte aus rivo-save.ini im ZIP."""
     with zipfile.ZipFile(io.BytesIO(data)) as z:
         text = z.read(META_NAME).decode()
     return dict(line.split(" = ", 1) for line in text.splitlines() if " = " in line)
@@ -128,7 +128,7 @@ class FakeDrive:
         return tok
 
     def _folder(self) -> DriveFile | None:
-        return next((f for f in self.files.values() if f.mime == FOLDER_MIME and f.name == "newlauncher"), None)
+        return next((f for f in self.files.values() if f.mime == FOLDER_MIME and f.name == "rivo"), None)
 
     def _by_name(self, name: str, parent: str | None = None) -> DriveFile | None:
         return next((f for f in self.files.values()
@@ -148,7 +148,7 @@ class FakeDrive:
     def ensure_folder(self) -> DriveFile:
         folder = self._folder()
         if folder is None:
-            folder = DriveFile(self._id("fld"), "newlauncher", "root", FOLDER_MIME)
+            folder = DriveFile(self._id("fld"), "rivo", "root", FOLDER_MIME)
             self.files[folder.id] = folder
         return folder
 
@@ -264,8 +264,8 @@ class FakeDrive:
                                    if f.name == name and f.parent == parent and f.mime != FOLDER_MIME]}
 
     def create_folder(self, meta: dict) -> tuple[int, dict]:
-        if meta.get("mimeType") != FOLDER_MIME or meta.get("name") != "newlauncher":
-            return 400, {"error": {"code": 400, "message": "nur der Ordner newlauncher"}}
+        if meta.get("mimeType") != FOLDER_MIME or meta.get("name") != "rivo":
+            return 400, {"error": {"code": 400, "message": "nur der Ordner rivo"}}
         with self.lock:
             return 200, {"id": self.ensure_folder().id}
 

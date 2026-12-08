@@ -25,15 +25,25 @@ Result<void> pruneBackups(FileSystem& fs, std::string_view dataDir, std::string_
                           std::string_view protect = {});
 
 struct BackupInfo {
-    std::string zipPath;  // leer bei empty
+    std::string zipPath;  // leer bei empty oder unchanged
     std::string hash;
     std::vector<std::string> paths;  // gesicherte Dateien relativ zum Ordner der Einheit
     bool empty = false;
+    bool unchanged = false;  // true when current save matches newest existing backup
 };
+
+// Hash of the newest existing backup (from latest.sha256 sidecar or newest ZIP manifest); empty if none exist.
+std::string lastBackupHash(FileSystem& fs, std::string_view dataDir, std::string_view unitId);
+// Deletes a single backup ZIP and invalidates latest.sha256 so deduplication stays accurate.
+Result<void> deleteBackup(FileSystem& fs, std::string_view dataDir, std::string_view unitId, std::string_view fileName);
 
 // Leere Einheit → empty, kein ZIP. Belegt die Sekunde schon eine Sicherung, rückt der Name weiter. Danach pruneBackups ohne die neue Datei.
 Result<BackupInfo> backupUnit(FileSystem& fs, std::string_view dataDir, const SaveUnit& u, std::string_view title,
                               std::string_view device, u64 now);
+
+// Like backupUnit, but skips creating a duplicate ZIP when the save content hash matches the newest existing backup.
+Result<BackupInfo> backupUnitIfChanged(FileSystem& fs, std::string_view dataDir, const SaveUnit& u,
+                                       std::string_view title, std::string_view device, u64 now);
 
 enum class RestorePhase : u8 { Writing, Verifying };
 

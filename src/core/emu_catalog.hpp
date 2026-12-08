@@ -18,7 +18,7 @@ namespace nl {
 inline constexpr std::string_view kDefaultEmuRepoHttps = "https://hbb1.oscwii.org/hbb";
 inline constexpr std::string_view kDefaultEmuRepoHttp = "http://hbb1.oscwii.org/hbb";
 constexpr std::string_view defaultEmuRepo(bool tls) { return tls ? kDefaultEmuRepoHttps : kDefaultEmuRepoHttp; }
-inline constexpr std::string_view kInstalledEmusPath = "sd:/newlauncher/emulators_installed.ini";
+inline constexpr std::string_view kInstalledEmusPath = "sd:/rivo/emulators_installed.ini";
 
 struct OscApp {
     std::string name;  // wie in der Liste, auch Groß-/Kleinschreibung (Teil der ZIP-URL)

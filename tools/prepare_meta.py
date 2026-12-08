@@ -1,4 +1,4 @@
-"""Erzeugt <lib>/newlauncher/cache/meta.bin (Spec 6.3) auf dem PC.
+"""Erzeugt <lib>/rivo/cache/meta.bin (Spec 6.3) auf dem PC.
 
 Wii/GC: Titel, Jahr, Spieler und Beschreibung aus GameTDBs wiitdb.xml (https://www.gametdb.com/Wii/Downloads,
 entpackt; Pfad über --wiitdb). Retro: Jahr und Spieler aus den libretro-Datenbanken (metadat/releaseyear und
@@ -273,7 +273,7 @@ def load_dats(dat_dir: Path) -> dict[str, dict[str, dict[str, tuple[str, str]]]]
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="Erzeugt newlauncher/cache/meta.bin aus GameTDB und libretro.")
+    ap = argparse.ArgumentParser(description="Erzeugt rivo/cache/meta.bin aus GameTDB und libretro.")
     ap.add_argument("lib", type=Path, help="Wurzel des Bibliotheksgeräts (SD oder USB)")
     ap.add_argument("--wiitdb", type=Path, help="entpackte wiitdb.xml von gametdb.com")
     ap.add_argument("--dat-dir", type=Path, default=Path(__file__).resolve().parents[1] / ".cache" / "libretro")
@@ -290,7 +290,7 @@ def main(argv: list[str] | None = None) -> int:
     if not args.offline:
         fetch_dats(args.dat_dir)
     entries = build_entries(games, wii_meta, load_dats(args.dat_dir))
-    write_meta_bin(args.lib / "newlauncher" / "cache" / "meta.bin", entries)
+    write_meta_bin(args.lib / "rivo" / "cache" / "meta.bin", entries)
     discs = sum(1 for k in entries if k in disc_ids)
     print(f"Einträge: {len(entries)} (Wii/GC {discs}, Retro {len(entries) - discs})")
     return 0

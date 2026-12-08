@@ -18,7 +18,7 @@ std::string coverStem(const Game& game) {
 
 std::string coverSrcPath(std::string_view libRoot, std::string_view stem) {
     std::string p(libRoot);
-    p += "/newlauncher/covers_src/";
+    p += "/rivo/covers_src/";
     p += stem;
     p += ".png";
     return p;
@@ -26,7 +26,7 @@ std::string coverSrcPath(std::string_view libRoot, std::string_view stem) {
 
 std::string coverTexPath(std::string_view libRoot, std::string_view stem) {
     std::string p(libRoot);
-    p += "/newlauncher/cache/covers/";
+    p += "/rivo/cache/covers/";
     p += stem;
     p += ".tex";
     return p;

@@ -110,10 +110,10 @@ std::string_view emuInstallErrorName(EmuInstallError e) {
     return "?";
 }
 
-std::string emuTmpDir(std::string_view root) { return std::string(root) + "/newlauncher/tmp"; }
+std::string emuTmpDir(std::string_view root) { return std::string(root) + "/rivo/tmp"; }
 
 std::string installedEmusPath(std::string_view root) {
-    return std::string(root) + "/newlauncher/emulators_installed.ini";
+    return std::string(root) + "/rivo/emulators_installed.ini";
 }
 
 std::string onRoot(std::string_view sdPath, std::string_view root) {

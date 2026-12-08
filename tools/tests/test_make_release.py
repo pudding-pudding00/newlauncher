@@ -21,24 +21,24 @@ class MakeReleaseTest(unittest.TestCase):
         (self.root / "LICENSES").mkdir()
         (self.root / "LICENSES/Apache-2.0.txt").write_text("Apache License\nVersion 2.0\n", encoding="utf-8")
         (self.root / "LICENSES/MIT.txt").write_text("MIT License\n", encoding="utf-8")
-        app = self.root / "dist/apps/newlauncher"
+        app = self.root / "dist/apps/rivo"
         app.mkdir(parents=True)
         (app / "meta.xml").write_text("<app/>", encoding="utf-8")
         (app / "icon.png").write_bytes(b"\x89PNG")
-        self.dol = self.root / "newlauncher.dol"
+        self.dol = self.root / "rivo.dol"
         self.dol.write_bytes(b"DOL")
 
     def tearDown(self):
         self._tmp.cleanup()
 
     def build(self) -> Path:
-        out = self.root / "out/newlauncher-1.0.zip"
+        out = self.root / "out/rivo-1.0.zip"
         rc = make_release.main(["--out", str(out), "--dol", str(self.dol), "--root", str(self.root)])
         self.assertEqual(rc, 0)
         return out
 
     def test_update_ini_describes_zip(self):
-        (self.root / "CMakeLists.txt").write_text("project(newlauncher VERSION 1.2.3 LANGUAGES C CXX)\n",
+        (self.root / "CMakeLists.txt").write_text("project(rivo VERSION 1.2.3 LANGUAGES C CXX)\n",
                                                   encoding="utf-8")
         out = self.build()
         ini = (out.parent / "update.ini").read_text(encoding="utf-8")
@@ -46,7 +46,7 @@ class MakeReleaseTest(unittest.TestCase):
             unzipped = sum(i.file_size for i in z.infolist())
         self.assertIn("[update]\n", ini)
         self.assertIn("version = 1.2.3\n", ini)
-        self.assertIn("zip = newlauncher-1.0.zip\n", ini)
+        self.assertIn("zip = rivo-1.0.zip\n", ini)
         self.assertIn(f"zip_size = {out.stat().st_size}\n", ini)
         self.assertIn(f"unzipped_size = {unzipped}\n", ini)
 
@@ -60,13 +60,13 @@ class MakeReleaseTest(unittest.TestCase):
     def test_zip_has_exactly_the_five_files(self):
         with zipfile.ZipFile(self.build()) as z:
             self.assertEqual(sorted(z.namelist()), sorted(
-                f"apps/newlauncher/{n}" for n in ("boot.dol", "meta.xml", "icon.png", "LICENSE.txt", "THIRD_PARTY.txt")))
-            self.assertEqual(z.read("apps/newlauncher/boot.dol"), b"DOL")
-            self.assertEqual(z.read("apps/newlauncher/LICENSE.txt"), b"GNU GENERAL PUBLIC LICENSE\n")
+                f"apps/rivo/{n}" for n in ("boot.dol", "meta.xml", "icon.png", "LICENSE.txt", "THIRD_PARTY.txt")))
+            self.assertEqual(z.read("apps/rivo/boot.dol"), b"DOL")
+            self.assertEqual(z.read("apps/rivo/LICENSE.txt"), b"GNU GENERAL PUBLIC LICENSE\n")
 
     def test_third_party_txt_appends_license_texts(self):
         with zipfile.ZipFile(self.build()) as z:
-            text = z.read("apps/newlauncher/THIRD_PARTY.txt").decode("utf-8")
+            text = z.read("apps/rivo/THIRD_PARTY.txt").decode("utf-8")
         self.assertTrue(text.startswith("# Drittanbieter"))
         self.assertIn("Apache License", text)
         self.assertIn("MIT License", text)
@@ -78,14 +78,14 @@ class MakeReleaseTest(unittest.TestCase):
         self.assertEqual(rc, 1)
 
     def test_meta_xml_carries_the_release_version(self):
-        (self.root / "dist/apps/newlauncher/meta.xml").write_text(
+        (self.root / "dist/apps/rivo/meta.xml").write_text(
             '<app version="1">\n  <version>0.0.1</version>\n</app>\n', encoding="utf-8")
         out = self.root / "out/nl.zip"
         rc = make_release.main(["--out", str(out), "--dol", str(self.dol), "--root", str(self.root),
                                 "--version", "0.0.3"])
         self.assertEqual(rc, 0)
         with zipfile.ZipFile(out) as z:
-            meta = z.read("apps/newlauncher/meta.xml").decode("utf-8")
+            meta = z.read("apps/rivo/meta.xml").decode("utf-8")
         self.assertIn("<version>0.0.3</version>", meta)
         self.assertNotIn("<version>0.0.1</version>", meta)
 
@@ -95,12 +95,12 @@ class MakeReleaseTest(unittest.TestCase):
         self.assertEqual(make_release.meta_with_version("<app/>", "2.0"), "<app/>")
 
     def test_update_ini_can_point_at_an_absolute_zip_url(self):
-        out = self.root / "out/newlauncher-0.0.3.zip"
+        out = self.root / "out/rivo-0.0.3.zip"
         rc = make_release.main(["--out", str(out), "--dol", str(self.dol), "--root", str(self.root),
                                 "--version", "0.0.3", "--zip-base-url", "https://example.invalid/dl/dev-0.0.3"])
         self.assertEqual(rc, 0)
         ini = (out.parent / "update.ini").read_text(encoding="utf-8")
-        self.assertIn("zip = https://example.invalid/dl/dev-0.0.3/newlauncher-0.0.3.zip\n", ini)
+        self.assertIn("zip = https://example.invalid/dl/dev-0.0.3/rivo-0.0.3.zip\n", ini)
 
     def test_zip_base_url_must_be_https(self):
         rc = make_release.main(["--out", str(self.root / "x.zip"), "--dol", str(self.dol), "--root", str(self.root),

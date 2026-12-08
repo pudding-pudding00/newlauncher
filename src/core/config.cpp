@@ -137,6 +137,7 @@ Config configFromIni(const IniDoc& ini, bool tls) {
         if (region == allowed) c.coverRegion = std::string(region);
     }
     c.coverAuto = parseIntIn(ini.get("covers", "auto"), 0, 1, 1) == 1;
+    c.autoSaveBackup = parseIntIn(ini.get("saves", "auto_backup"), 0, 1, 1) == 1;
     c.coverStorage = trim(ini.get("covers", "storage")) == "device" ? CoverStorage::Device : CoverStorage::Sd;
     const std::string_view repo = trim(ini.get("emulators", "repo"));
     c.emulatorRepo = sourceForBuild(repo, kDefaultEmuRepoHttp, kDefaultEmuRepoHttps, defaultEmuRepo(tls));
@@ -157,7 +158,7 @@ Config configFromIni(const IniDoc& ini, bool tls) {
     c.onedriveClientId = std::string(trim(ini.get("cloud", "onedrive_client_id")));
     c.driveClientId = std::string(trim(ini.get("cloud", "drive_client_id")));
     c.driveClientSecret = std::string(trim(ini.get("cloud", "drive_client_secret")));
-    // Gerätename landet in newlauncher-save.ini: keine Steuerzeichen, kein '=' / '[' / ']', höchstens 32 Zeichen.
+    // Gerätename landet in rivo-save.ini: keine Steuerzeichen, kein '=' / '[' / ']', höchstens 32 Zeichen.
     for (const char ch : trim(ini.get("general", "device_name"))) {
         const auto u = static_cast<unsigned char>(ch);
         if (u < 0x20 || u == 0x7f || ch == '=' || ch == '[' || ch == ']') continue;
@@ -238,6 +239,7 @@ std::vector<IniValue> configValues(const Config& c) {
     };
     for (auto& [key, value] : parentalIniValues(c.parental)) v.push_back({"parental", std::move(key), std::move(value)});
     if (!c.emuNandPath.empty()) v.push_back({"emunand", "path", c.emuNandPath});
+    v.push_back({"saves", "auto_backup", c.autoSaveBackup ? "1" : "0"});
     v.push_back({"cloud", "provider", std::string(providerName(c.cloudProvider))});
     v.push_back({"network", "wiiload", std::string(wiiloadModeName(c.wiiloadMode))});
     v.push_back({"network", "remote", c.remoteEnabled ? "on" : "off"});

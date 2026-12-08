@@ -86,10 +86,10 @@ class ClientTest(unittest.TestCase):
         wii = FakeWii({"PUT": (True, "5", b"")})
         try:
             with RemoteClient("127.0.0.1", wii.port) as c:
-                c.put(b"hallo", "sd:/apps/newlauncher/boot.dol")
+                c.put(b"hallo", "sd:/apps/rivo/boot.dol")
             wii.thread.join(2)
             line, payload = wii.received[0]
-            self.assertEqual(line, f"PUT 5 {zlib.crc32(b'hallo'):08x} sd:/apps/newlauncher/boot.dol")
+            self.assertEqual(line, f"PUT 5 {zlib.crc32(b'hallo'):08x} sd:/apps/rivo/boot.dol")
             self.assertEqual(payload, b"hallo")
         finally:
             wii.close()
@@ -113,15 +113,15 @@ class HbcZipTest(unittest.TestCase):
             build_hbc_zip(dol, out)
             with zipfile.ZipFile(out) as z:
                 names = set(z.namelist())
-                self.assertIn("apps/newlauncher/boot.dol", names)
-                self.assertIn("apps/newlauncher/meta.xml", names)
-                self.assertEqual(z.read("apps/newlauncher/boot.dol"), b"DOL")
-                self.assertFalse(any(n.startswith("newlauncher/") for n in names))  # Nutzerdaten nie
+                self.assertIn("rivo/boot.dol", names)
+                self.assertIn("rivo/meta.xml", names)
+                self.assertEqual(z.read("rivo/boot.dol"), b"DOL")
+                self.assertFalse(any(n.startswith("apps/") for n in names))  # Nutzerdaten nie
 
 
 class MainTest(unittest.TestCase):
     def test_update_puts_dol_then_restarts(self):
-        wii = FakeWii({"PUT": (True, "3", b""), "RESTART": (True, "sd:/apps/newlauncher/boot.dol", b"")})
+        wii = FakeWii({"PUT": (True, "3", b""), "RESTART": (True, "sd:/apps/rivo/boot.dol", b"")})
         try:
             with tempfile.TemporaryDirectory() as tmp:
                 dol = Path(tmp) / "nl.dol"
@@ -129,7 +129,7 @@ class MainTest(unittest.TestCase):
                 self.assertEqual(main(["--host", "127.0.0.1", "--port", str(wii.port), "update", "--dol", str(dol)]), 0)
             wii.thread.join(2)
             self.assertEqual([r[0].split(" ")[0] for r in wii.received], ["PUT", "RESTART"])
-            self.assertTrue(wii.received[0][0].endswith(" sd:/apps/newlauncher/boot.dol"))
+            self.assertTrue(wii.received[0][0].endswith(" sd:/apps/rivo/boot.dol"))
         finally:
             wii.close()
 

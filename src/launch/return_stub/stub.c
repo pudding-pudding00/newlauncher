@@ -1,4 +1,4 @@
-// Rückkehr-Stub (M20, Spec 4.3): lädt newlauncher nach exit() einer Homebrew-DOL von der SD neu.
+// Rückkehr-Stub (M20, Spec 4.3): lädt rivo nach exit() einer Homebrew-DOL von der SD neu.
 // Frei stehend: keine libc, keine Interrupts, IPC von Hand. Liegt bei 0x80001800, der Parameterblock bei
 // 0x80002800 (core/return_stub). Fortschrittscode bei 0x80002FF0; bei einem Fehler PI-Reset.
 
@@ -48,7 +48,7 @@ typedef volatile u32 vu32;
 
 #define CHUNK_SECTORS 64u  // 32 KiB je READ_MULTIPLE_BLOCK
 
-// Arbeitsspeicher für IPC: ungecacht im Booter-Bereich (newlauncher hat ihn reserviert, der Puffer endet
+// Arbeitsspeicher für IPC: ungecacht im Booter-Bereich (rivo hat ihn reserviert, der Puffer endet
 // davor). Alles 32-Byte-ausgerichtet; IOS sieht nur physische Adressen.
 #define SCRATCH 0x93300000u
 #define REQ (SCRATCH + 0x000u)      // IPC-Anfrage, 0x20 Byte
@@ -201,7 +201,7 @@ static void stage(u32 n) {
 
 // USB-Host-Treiber der IOS freigeben wie libogc USB_Deinitialize (ioctl 2 = USBV5 SHUTDOWN, dann close).
 // Best-effort via ipc_try: under d2x cIOS (returning from a Wii game) USBV5 may not reply or isn't needed
-// because newlauncher --from-game reloads IOS 58. Never abort the stub on cleanup failure.
+// because rivo --from-game reloads IOS 58. Never abort the stub on cleanup failure.
 static void usbHostShutdown(const char* path) {
     int fd = -1;
     req(IOS_OPEN, 0, PHYS((u32)path), 0, 0, 0, 0);
@@ -248,7 +248,7 @@ void stub_main(void) {
 
     // Offene Deskriptoren des beendeten Programms schließen (Fehler bei unbenutzten sind normal).
     // USBV5-Host-Shutdown nur unter IOS 58 (Emulatoren); unter d2x cIOS (Wii-Spiele) blockiert /dev/usb/ven
-    // oder wird ohnehin durch IOS_ReloadIOS(58) in newlauncher --from-game ersetzt.
+    // oder wird ohnehin durch IOS_ReloadIOS(58) in rivo --from-game ersetzt.
     stage(2);
     drainIpc();
     const u32 activeIos = (*uc(0x80003140u)) >> 16;

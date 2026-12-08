@@ -161,9 +161,9 @@ constexpr bool kHasTls = true;  // Standardquellen über HTTPS (M11)
 constexpr bool kHasTls = false;
 #endif
 
-// <data> (Spec v2 5.1): Ordner newlauncher/ auf dem Startgerät, sonst SD, sonst USB (core/data_dir).
+// <data> (Spec v2 5.1): Ordner rivo/ auf dem Startgerät, sonst SD, sonst USB (core/data_dir).
 struct DataDir {
-    std::string dir;        // z. B. "usb:/newlauncher"; leer, wenn kein Gerät taugt
+    std::string dir;        // z. B. "usb:/rivo"; leer, wenn kein Gerät taugt
     bool readable = false;  // dir ist gesetzt
     bool writable = false;  // sonst läuft der Launcher nur lesend
     std::string path(const char* name) const { return dir + "/" + name; }
@@ -277,21 +277,46 @@ struct Frame {
 constexpr int kDataUsbTries = 6;           // höchstens ~2,5 s Wartezeit vor der Datenordner-Wahl
 constexpr u32 kDataUsbRetryUs = 500 * 1000;
 
+void migrateLegacyDirs(nl::FileSystem& fs) {
+    auto& table = nl::platform::deviceTable();
+    for (const nl::platform::Device& d : table.devices()) {
+        if (!d.mounted || !d.writable) continue;
+        const std::string oldData = d.slot.name + ":/newlauncher";
+        const std::string newData = d.slot.name + ":/rivo";
+        if (fs.list(oldData).isOk() && !fs.list(newData).isOk()) {
+            if (std::rename(oldData.c_str(), newData.c_str()) == 0)
+                nl::log::line("NL_MIGRATE %s -> %s", oldData.c_str(), newData.c_str());
+        }
+        const std::string oldApp = d.slot.name + ":/apps/newlauncher";
+        const std::string newBoot = d.slot.name + ":/apps/rivo/boot.dol";
+        u8 probe = 0;
+        if (fs.list(oldApp).isOk() && fs.read(newBoot, 0, std::span<u8>(&probe, 0)).isOk()) {
+            if (auto entries = fs.list(oldApp); entries.isOk()) {
+                for (const nl::DirEntry& e : entries.value()) {
+                    if (!e.isDir) static_cast<void>(fs.removeFile(oldApp + "/" + e.name));
+                }
+            }
+            if (rmdir(oldApp.c_str()) == 0) nl::log::line("NL_MIGRATE removed %s", oldApp.c_str());
+        }
+    }
+}
+
 // Hängt bei Start von USB das USB-Gerät sofort ein (der Ordner kann dort liegen), wählt <data> und legt ihn an.
 DataDir chooseData(nl::FileSystem& fs, const char* argv0) {
     auto& table = nl::platform::deviceTable();
     auto collect = [&] {
+        migrateLegacyDirs(fs);
         std::vector<nl::DataCandidate> out;
         for (const nl::platform::Device& d : table.devices()) {
             if (!d.mounted) continue;
-            const bool hasDir = fs.list(d.slot.name + ":/newlauncher").isOk();
+            const bool hasDir = fs.list(d.slot.name + ":/rivo").isOk();
             out.push_back(nl::DataCandidate{d.slot.name, d.writable, hasDir});
         }
         return out;
     };
     std::vector<nl::DataCandidate> candidates = collect();
     // Ordner kann auf USB liegen (Start von USB oder nichts auf SD): kurz mehrmals versuchen, das Laufwerk
-    // braucht nach dem Einschalten etwas. SD-Nutzer mit newlauncher/ warten nie.
+    // braucht nach dem Einschalten etwas. SD-Nutzer mit rivo/ warten nie.
     for (int attempt = 0; attempt < kDataUsbTries && nl::wantUsbForData(argv0, candidates); ++attempt) {
         if (attempt > 0) usleep(kDataUsbRetryUs);
         if (table.mountUsb()) candidates = collect();
@@ -314,7 +339,7 @@ int main(int argc, char** argv) {
     const bool launchAllowed = reinterpret_cast<u32>(SYS_GetArena2Hi()) > nl::kDolBufferAddr;
     if (launchAllowed) SYS_SetArena2Hi(reinterpret_cast<void*>(nl::kDolBufferAddr));
     nl::log::init();
-    nl::log::line("newlauncher %s", NL_VERSION);
+    nl::log::line("rivo %s", NL_VERSION);
     nl::platform::logPreviousCrash();
     // M21: Vom Rückkehr-Stub aus einem Wii-Spiel geladen: zuerst zurück auf IOS 58 (vor USB, Netz, Video).
     if (nl::hasArgFlag(argc, argv, nl::kFromGameFlag)) nl::launch::recoverIosAfterGame();
@@ -412,7 +437,7 @@ int main(int argc, char** argv) {
     const std::string selfDol = [&]() -> std::string {
         if (argv0.find(":/") != std::string_view::npos && argv0.size() > 4 && argv0.substr(argv0.size() - 4) == ".dol")
             return std::string(argv0);
-        return "sd:/apps/newlauncher/boot.dol";
+        return "sd:/apps/rivo/boot.dol";
     }();
     // Rückkehr-Stub (Spec 4.1 / R5): nur bei echtem Start von SD (nicht per wiiload aus dem RAM).
     // Ohne argv[0] (Dolphin / Forwarder) gilt weiterhin der Standardort auf SD.
@@ -555,6 +580,7 @@ int main(int argc, char** argv) {
         usbWaitMs = msSince(usbStart);
     }
     auto& devTable = nl::platform::deviceTable();
+    migrateLegacyDirs(fs);
     std::vector<std::string> libDevices;
     {
         std::vector<std::string> mounted;
@@ -1431,6 +1457,18 @@ int main(int argc, char** argv) {
         emu.join();
         cheatWorker.join();
         saveWorker.join();
+        if (config.autoSaveBackup && saveQ && data.writable) {
+            if (saveQ->root != "nand:" || ensureNand()) {
+                if (const auto unit = nl::locateSave(saveFs, *saveQ)) {
+                    const std::string dev = config.deviceName.empty() ? std::string("Wii") : config.deviceName;
+                    const auto b = nl::backupUnitIfChanged(saveFs, data.dir, *unit,
+                                                           game.title != nullptr ? game.title : key, dev,
+                                                           static_cast<u64>(std::time(nullptr)));
+                    if (b.isOk() && !b.value().empty && !b.value().unchanged)
+                        nl::log::line("NL_SAVE_AUTOBACKUP launch %s", unit->id.c_str());
+                }
+            }
+        }
         wadWorker.join();
         cloud.join();
         const bool keepRemote = remote.running();
@@ -1468,7 +1506,7 @@ int main(int argc, char** argv) {
                 showError({nl::LaunchFailure::EmuInvalid, "game_booter"});
                 return;
             }
-            // M21: „Wii-Menü“ im Spiel springt in den Stub, der newlauncher mit --from-game neu lädt.
+            // M21: „Wii-Menü“ im Spiel springt in den Stub, der rivo mit --from-game neu lädt.
             // Mit Cheats nicht: der Codehandler belegt denselben Speicher (0x80001800).
             bool gameStub = false;
             if (nl::gameReturnStubWanted(returnStubDol, target.value().wii->gct.size())) {
@@ -1499,7 +1537,7 @@ int main(int argc, char** argv) {
         }
         std::vector<std::string> stubArgs;
         if (keepRemote) stubArgs.push_back("--remote");
-        nl::launch::installReturnStub(returnStubDol, stubArgs);  // M20: exit() der DOL führt zurück zu newlauncher
+        nl::launch::installReturnStub(returnStubDol, stubArgs);  // M20: exit() der DOL führt zurück zu rivo
         stopAudio();
         logPerfSummary();
         if (data.writable) nl::log::flushLogFile(fs, logPath);
@@ -1675,6 +1713,7 @@ int main(int argc, char** argv) {
         savesUnit.reset();
         savesBackups.clear();
         v.busy = saveWorker.running();
+        v.autoBackup = config.autoSaveBackup;
         const auto q = saveQueryForGame(game);
         if (!q) return v;  // Unknown
         v.unitId = nl::saveUnitId(*q);
@@ -1756,6 +1795,21 @@ int main(int argc, char** argv) {
             savesScene.setView(std::move(v));
             return;
         }
+        if (r->kind == nl::platform::SaveJobResult::Kind::AutoBackup) {
+            nl::log::line("NL_SAVE_AUTOBACKUP ok=%u unchanged=%u fail=%u", static_cast<unsigned>(r->backedUp),
+                          static_cast<unsigned>(r->unchanged), static_cast<unsigned>(r->failed));
+            if (r->backedUp > 0) mainScene.showToast(nl::ui::tr(nl::ui::Str::SavesAutoToast));
+            return;
+        }
+        if (r->kind == nl::platform::SaveJobResult::Kind::BackupAll) {
+            nl::log::line("NL_SAVE_BACKUP_ALL ok=%u unchanged=%u fail=%u", static_cast<unsigned>(r->backedUp),
+                          static_cast<unsigned>(r->unchanged), static_cast<unsigned>(r->failed));
+            char msg[96];
+            std::snprintf(msg, sizeof msg, nl::ui::tr(nl::ui::Str::SavesBatchDone),
+                          static_cast<unsigned>(r->backedUp), static_cast<unsigned>(r->unchanged));
+            mainScene.showToast(msg);
+            return;
+        }
         if (r->kind == nl::platform::SaveJobResult::Kind::Backup)
             nl::log::line("NL_SAVE_BACKUP %s %s %s", !r->ok ? "fail" : r->backup.empty ? "empty" : "ok", unit.c_str(),
                           r->ok ? r->backup.zipPath.c_str() : "");  // Pfad für den Smoke (Dolphin schreibt nicht zurück)
@@ -1766,7 +1820,8 @@ int main(int argc, char** argv) {
         if (g == nullptr) return;
         savesScene.setView(savesViewFor(*g));  // neue Liste und Größe, busy aus
         if (r->ok) {
-            savesScene.setStatus(nl::ui::tr(nl::ui::Str::SavesDone));
+            const bool upToDate = r->kind == nl::platform::SaveJobResult::Kind::Backup && r->backup.unchanged;
+            savesScene.setStatus(nl::ui::tr(upToDate ? nl::ui::Str::SavesUpToDate : nl::ui::Str::SavesDone));
         } else {
             // r->detail comes from core in German only; it is in the log (NL_WARN above), the screen stays localized.
             savesScene.setStatus(nl::ui::tr(nl::ui::Str::SavesFailed));
@@ -2557,6 +2612,7 @@ int main(int argc, char** argv) {
     bool coversReported = false;
 #ifndef NL_SELFTEST
     bool coverAutoRan = false;  // M21: automatischer Cover-Lauf in dieser Sitzung gestartet
+    bool saveAutoRan = false;   // automatic background save backup of recent games once per session
     bool wifiProbeStarted = false;
 #endif
     bool running = true;
@@ -3082,7 +3138,7 @@ int main(int argc, char** argv) {
         auto textBytes = [](const std::string& s) { return std::vector<u8>(s.begin(), s.end()); };
         switch (rq.cmd) {
             case nl::RemoteCmd::Hello:
-                remote.reply(true, std::string("newlauncher ") + NL_VERSION);
+                remote.reply(true, std::string("rivo ") + NL_VERSION);
                 break;
             case nl::RemoteCmd::Log:
                 remote.reply(true, "", nl::log::snapshot());
@@ -3773,6 +3829,27 @@ int main(int argc, char** argv) {
                 nl::log::line("NL_CMD %s", nl::ui::appCommandName(cmd));
                 if (startSaveBackup()) markSavesBusy();
                 break;
+            case nl::ui::AppCommand::BackupAllSaves: {
+                nl::log::line("NL_CMD %s", nl::ui::appCommandName(cmd));
+                if (!data.writable || !localSaveJobAllowed()) break;
+                std::vector<nl::platform::SaveBatchItem> items;
+                std::set<std::string> seen;
+                for (const nl::Game& g : store.games()) {
+                    const auto q = saveQueryForGame(g);
+                    if (!q) continue;
+                    const std::string uid = nl::saveUnitId(*q);
+                    if (!seen.insert(uid).second) continue;
+                    if (q->root == "nand:" && !ensureNand()) continue;
+                    if (auto u = nl::locateSave(saveFs, *q))
+                        items.push_back({std::move(*u), g.title != nullptr ? g.title : ""});
+                }
+                if (items.empty()) {
+                    mainScene.showToast(nl::ui::tr(nl::ui::Str::SavesEmpty));
+                } else if (saveWorker.startBackupAll(std::move(items), false)) {
+                    mainScene.showToast(nl::ui::tr(nl::ui::Str::SavesBatchStart));
+                }
+                break;
+            }
             case nl::ui::AppCommand::RestoreSave: {
                 nl::log::line("NL_CMD %s", nl::ui::appCommandName(cmd));
                 const int i = savesScene.selectedBackup();
@@ -3801,9 +3878,8 @@ int main(int argc, char** argv) {
                 if (g == nullptr || !savesUnit || i < 0 || static_cast<std::size_t>(i) >= savesBackups.size() ||
                     !localSaveJobAllowed())
                     break;
-                const std::string path =
-                    nl::backupDir(data.dir, savesUnit->id) + "/" + savesBackups[static_cast<std::size_t>(i)];
-                const bool ok = fs.removeFile(path).isOk();
+                const bool ok = nl::deleteBackup(fs, data.dir, savesUnit->id,
+                                                 savesBackups[static_cast<std::size_t>(i)]).isOk();
                 nl::log::line("NL_SAVE_DELETE %s %s", ok ? "ok" : "fail", savesUnit->id.c_str());
                 savesScene.setView(savesViewFor(*g));
                 savesScene.setStatus(ok ? nl::ui::tr(nl::ui::Str::SavesDone) : "");
@@ -4211,6 +4287,25 @@ int main(int argc, char** argv) {
             coverAutoRan = true;
             fetchCovers(true);
         }
+        // Automatically back up changed saves of recently played games once per session in the background.
+        if (!saveAutoRan && config.autoSaveBackup && data.writable && readyReported && !worker.running() &&
+            !saveWorker.running() && !cloud.running() && !cloudGate && config.debugSaveBackup.empty() &&
+            config.debugSaveRestore.empty() && config.debugCloudSync.empty() && !config.debugCloudSyncAll) {
+            saveAutoRan = true;
+            std::vector<nl::platform::SaveBatchItem> items;
+            std::set<std::string> seen;
+            for (const nl::Game* g : store.recent()) {
+                if (g == nullptr || items.size() >= 3) break;
+                const auto q = saveQueryForGame(*g);
+                if (!q) continue;
+                const std::string uid = nl::saveUnitId(*q);
+                if (!seen.insert(uid).second) continue;
+                if (q->root == "nand:" && !ensureNand()) continue;
+                if (auto u = nl::locateSave(saveFs, *q))
+                    items.push_back({std::move(*u), g->title != nullptr ? g->title : ""});
+            }
+            if (!items.empty()) (void)saveWorker.startBackupAll(std::move(items), true);
+        }
 #endif
 #ifdef NL_SELFTEST
         nl::app::selftestAfterFrame(frameNo, view);
@@ -4240,7 +4335,7 @@ int main(int argc, char** argv) {
     if (data.writable) nl::log::flushLogFile(fs, logPath);
     input.shutdown();
     nl::platform::unmountAll();
-    // M20 (Spec 4.4): Unser Stub würde bei exit() newlauncher neu laden; den HBC dann als Titel starten.
+    // M20 (Spec 4.4): Unser Stub würde bei exit() rivo neu laden; den HBC dann als Titel starten.
     if (nl::launch::returnStubInstalled()) {
         const u32 hbc = nl::hbcReturnTo(installedTitles);
         nl::log::line("NL_RETURN_STUB exit hbc=%08x", static_cast<unsigned>(hbc));

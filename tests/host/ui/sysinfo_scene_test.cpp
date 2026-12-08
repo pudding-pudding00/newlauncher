@@ -86,9 +86,9 @@ TEST_CASE_FIXTURE(Fixture, "Ergebnis des Speicherns erscheint als Status; onEnte
     LangGuard g;
     setLanguage(Lang::De);
     CHECK(s.status().empty());
-    s.setSaveResult("sd:/newlauncher/sysinfo.txt", true);
-    CHECK(s.status() == "Gespeichert: sd:/newlauncher/sysinfo.txt");
-    s.setSaveResult("sd:/newlauncher/sysinfo.txt", false);
+    s.setSaveResult("sd:/rivo/sysinfo.txt", true);
+    CHECK(s.status() == "Gespeichert: sd:/rivo/sysinfo.txt");
+    s.setSaveResult("sd:/rivo/sysinfo.txt", false);
     CHECK(s.status() == "Speichern fehlgeschlagen");
     s.onEnter();
     CHECK(s.status().empty());

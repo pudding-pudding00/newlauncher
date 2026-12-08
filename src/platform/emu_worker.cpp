@@ -71,7 +71,7 @@ bool EmuWorker::startSelfUpdate(FileSystem& fs, std::string manifestUrl, std::st
     appCount_ = 1;
     LWP_MutexLock(mutex_);
     selfUpdate_.reset();
-    current_ = "newlauncher";
+    current_ = "rivo";
     LWP_MutexUnlock(mutex_);
     return launch(Job::SelfUpdate);
 }

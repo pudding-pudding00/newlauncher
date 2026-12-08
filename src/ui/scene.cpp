@@ -18,6 +18,7 @@ const char* appCommandName(AppCommand c) {
         case AppCommand::ToggleSort: return "toggle_sort";
         case AppCommand::OpenSaves: return "open_saves";
         case AppCommand::BackupSave: return "backup_save";
+        case AppCommand::BackupAllSaves: return "backup_all_saves";
         case AppCommand::RestoreSave: return "restore_save";
         case AppCommand::DeleteBackup: return "delete_backup";
         case AppCommand::ConfirmRestore: return "confirm_restore";

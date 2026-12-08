@@ -1,4 +1,4 @@
-# Contributing to newlauncher
+# Contributing to rivo
 
 Bug reports, hardware reports, documentation fixes and pull requests are all welcome.
 
@@ -39,7 +39,7 @@ build as a dry run and publish nothing.
 
 ## Releasing (maintainers)
 
-1. Set the version in `CMakeLists.txt` (`project(newlauncher VERSION ...)`) and `dist/apps/newlauncher/meta.xml`.
+1. Set the version in `CMakeLists.txt` (`project(rivo VERSION ...)`) and `dist/apps/rivo/meta.xml`.
    Pick a version above the newest `dev-X.Y.N` tag of its line, so no development build shares its number.
 2. Move the `[Unreleased]` entries in `CHANGELOG.md` into a new version section.
 3. Run the hardware acceptance on a Wii.

@@ -1,5 +1,5 @@
-// Standalone UNLA / Priiloader forwarder DOL for newlauncher (M30).
-// Mounts SD/USB, validates sd:/apps/newlauncher/boot.dol (or usb:/...), loads it into kDolBufferAddr,
+// Standalone UNLA / Priiloader forwarder DOL for rivo (M30).
+// Mounts SD/USB, validates sd:/apps/rivo/boot.dol (or usb:/...), loads it into kDolBufferAddr,
 // packs __system_argv with --from-forwarder, unmounts FAT, and jumps to the embedded app_booter.
 
 #include <cstdio>
@@ -80,10 +80,10 @@ int main() {
         VIDEO_SetBlack(FALSE);
         VIDEO_Flush();
         VIDEO_WaitVSync();
-        std::printf("\n\n  newlauncher forwarder (UNLA)\n\n");
+        std::printf("\n\n  rivo forwarder (UNLA)\n\n");
         std::printf("  boot.dol not found / nicht gefunden:\n");
-        std::printf("    sd:/apps/newlauncher/boot.dol\n");
-        std::printf("    usb:/apps/newlauncher/boot.dol\n");
+        std::printf("    sd:/apps/rivo/boot.dol\n");
+        std::printf("    usb:/apps/rivo/boot.dol\n");
         sleep(5);
         return 0;
     }

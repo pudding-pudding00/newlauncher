@@ -61,7 +61,17 @@ bool SaveWorker::startScan(SaveUnit u) {
     unit_ = std::move(u);
     title_.clear();
     zipPath_.clear();
+    batch_.clear();
     return launch(SaveJobResult::Kind::Scan);
+}
+
+bool SaveWorker::startBackupAll(std::vector<SaveBatchItem> items, bool autoMode) {
+    if (running_ || items.empty()) return false;
+    join();
+    batch_ = std::move(items);
+    title_.clear();
+    zipPath_.clear();
+    return launch(autoMode ? SaveJobResult::Kind::AutoBackup : SaveJobResult::Kind::BackupAll);
 }
 
 void SaveWorker::join() {
@@ -86,12 +96,26 @@ void* SaveWorker::entry(void* arg) {
             r.detail = files.error().context;
         }
     } else if (self->kind_ == SaveJobResult::Kind::Backup) {
-        auto b = backupUnit(self->fs_, self->dataDir_, self->unit_, self->title_, self->device_, nowUnix());
+        auto b = backupUnitIfChanged(self->fs_, self->dataDir_, self->unit_, self->title_, self->device_, nowUnix());
         r.ok = b.isOk();
         if (b.isOk())
             r.backup = std::move(b.value());
         else
             r.detail = b.error().context;
+    } else if (self->kind_ == SaveJobResult::Kind::BackupAll || self->kind_ == SaveJobResult::Kind::AutoBackup) {
+        r.ok = true;
+        for (const SaveBatchItem& item : self->batch_) {
+            auto b = backupUnitIfChanged(self->fs_, self->dataDir_, item.unit, item.title, self->device_, nowUnix());
+            if (!b.isOk()) {
+                ++r.failed;
+                if (r.detail.empty()) r.detail = b.error().context;
+            } else if (b.value().unchanged) {
+                ++r.unchanged;
+            } else if (!b.value().empty) {
+                ++r.backedUp;
+            }
+        }
+        self->batch_.clear();
     } else {
         auto res = restoreFromZip(self->fs_, self->dataDir_, self->unit_, self->zipPath_, self->title_, self->device_,
                                   nowUnix());

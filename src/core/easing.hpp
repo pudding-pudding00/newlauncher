@@ -1,5 +1,7 @@
 #pragma once
-// Animationen (Spec 3.1/3.6): 200 ms ease-out als Standard.
+// Animationen (Spec 3.1/3.6): 200 ms ease-out als Standard, sowie SmoothValue für ruckelfreies Scrollen.
+
+#include <cmath>
 
 namespace nl {
 
@@ -36,6 +38,32 @@ public:
 
 private:
     float from_ = 0.0f, to_ = 0.0f, elapsed_ = 0.0f, duration_ = 0.0f;
+};
+
+// Frame-rate-independent exponential smoothing for continuous scrolling (no velocity reset on repeated input).
+class SmoothValue {
+public:
+    explicit SmoothValue(float tauMs = 55.0f) : tauMs_(tauMs) {}
+
+    void snap(float v) { value_ = target_ = v; }
+    void to(float target) { target_ = target; }
+    void update(float dtMs) {
+        if (dtMs <= 0.0f || done()) return;
+        const float diff = target_ - value_;
+        if (std::fabs(diff) <= 0.25f) {
+            value_ = target_;
+            return;
+        }
+        const float alpha = 1.0f - std::exp(-dtMs / tauMs_);
+        value_ += diff * alpha;
+        if (std::fabs(target_ - value_) <= 0.25f) value_ = target_;
+    }
+    float value() const { return value_; }
+    float target() const { return target_; }
+    bool done() const { return value_ == target_; }
+
+private:
+    float value_ = 0.0f, target_ = 0.0f, tauMs_ = 55.0f;
 };
 
 }  // namespace nl

@@ -73,7 +73,7 @@ TEST_CASE("Bytes ≥ 0x80 (UTF-8-Umlaut) gehen unverändert durch") {
 
 // M21: Startargumente prüfen (--remote, --from-game).
 TEST_CASE("hasArgFlag: an jeder Stelle, nullptr sicher") {
-    const char* a[] = {"sd:/apps/newlauncher/boot.dol", "--remote", "--from-game"};
+    const char* a[] = {"sd:/apps/rivo/boot.dol", "--remote", "--from-game"};
     CHECK(nl::hasArgFlag(3, a, "--from-game"));
     CHECK(nl::hasArgFlag(3, a, "--remote"));
     CHECK_FALSE(nl::hasArgFlag(2, a, "--from-game"));

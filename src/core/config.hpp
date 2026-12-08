@@ -60,6 +60,7 @@ struct Config {
     ParentalConfig parental;                 // [parental] (M17, Spec v2 10.5): PIN als Hash, nie im Klartext
     std::optional<u8> wiiIos;                // [wii] ios (M13, Spec 6.2): auto → nullopt, sonst Slot 200–255
     std::string deviceName;  // [general] device_name (M26): Gerätename in Spielstand-Paketen, leer = "Wii"
+    bool autoSaveBackup = true;  // [saves] auto_backup: automatically back up changed saves before launch & on startup
     std::string emuNandPath;                 // [emunand] path (M19): z. B. "usb:/nands/emu1", leer = aus
     CloudProviderId cloudProvider = CloudProviderId::None;  // [cloud] provider (M27)
     WiiloadMode wiiloadMode = WiiloadMode::Off;             // [network] wiiload = off|confirm|auto (M31)

@@ -41,7 +41,7 @@ private:
     DownloadSummary run(const volatile bool& cancel);
     void log(std::string line);
     void finished(const std::string& stem);
-    // M22: <wurzel>/newlauncher/cache/covers/missing.txt je Wurzel fortführen (läuft im Netz-Thread).
+    // M22: <wurzel>/rivo/cache/covers/missing.txt je Wurzel fortführen (läuft im Netz-Thread).
     void updateMissingLists(const std::vector<std::string>& tried, const std::vector<std::string>& missed);
 
     NetService& service_;

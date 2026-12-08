@@ -47,7 +47,7 @@ struct Harness {
     EmuInstallIo io;
 
     Harness() {
-        fs.addDir("sd:/newlauncher");
+        fs.addDir("sd:/rivo");
         io.download = [this](const std::string& url, const std::string& dest, u32 maxBytes) {
             ++downloads;
             lastUrl = url;
@@ -70,7 +70,7 @@ struct Harness {
             if (l.find(s) != std::string::npos) return true;
         return false;
     }
-    bool tmpEmpty() const { return fs.filesUnder("sd:/newlauncher/tmp/").empty(); }
+    bool tmpEmpty() const { return fs.filesUnder("sd:/rivo/tmp/").empty(); }
 };
 
 }  // namespace
@@ -142,7 +142,7 @@ TEST_CASE("installEmulator: unsicherer Pfad → BadZip, nichts außerhalb von tm
     h.zip = test::buildZip({test::storedEntry("../evil", "x"), test::storedEntry("apps/fceugx/boot.dol", "D")});
     CHECK(h.run().error == EmuInstallError::BadZip);
     CHECK(h.fs.file("sd:/evil") == nullptr);
-    CHECK(h.fs.file("sd:/newlauncher/evil") == nullptr);
+    CHECK(h.fs.file("sd:/rivo/evil") == nullptr);
     CHECK(h.fs.file("sd:/apps/fceugx/boot.dol") == nullptr);
     CHECK(h.tmpEmpty());
 }
@@ -238,26 +238,26 @@ TEST_CASE("recoverEmuInstall: Stromausfall zwischen den Umbenennungen") {
 
 TEST_CASE("clearEmuTmp: löscht alle Dateien rekursiv") {
     MemFileSystem fs;
-    fs.addFile("sd:/newlauncher/tmp/a.zip", bytes("x"));
-    fs.addFile("sd:/newlauncher/tmp/a/b/c.txt", bytes("y"));
-    fs.addFile("sd:/newlauncher/config.ini", bytes("z"));
+    fs.addFile("sd:/rivo/tmp/a.zip", bytes("x"));
+    fs.addFile("sd:/rivo/tmp/a/b/c.txt", bytes("y"));
+    fs.addFile("sd:/rivo/config.ini", bytes("z"));
     clearEmuTmp(fs);
-    CHECK(fs.filesUnder("sd:/newlauncher/tmp/").empty());
-    CHECK(fs.file("sd:/newlauncher/config.ini") != nullptr);
+    CHECK(fs.filesUnder("sd:/rivo/tmp/").empty());
+    CHECK(fs.file("sd:/rivo/config.ini") != nullptr);
     clearEmuTmp(fs);  // zweimal ok
 }
 
 TEST_CASE("installEmulator: ohne SD auf das <data>-Gerät (Wurzel usb:)") {
     Harness h;
-    h.fs.addDir("usb:/newlauncher");
+    h.fs.addDir("usb:/rivo");
     const EmuInstallResult r = installEmulator(h.fs, h.io, "http://h/hbb", appFor(h.zip), "usb:");
     CHECK(r.error == EmuInstallError::None);
     CHECK(text(h.fs.file("usb:/apps/fceugx/boot.dol")) == "NEUES-DOL");
     CHECK(text(h.fs.file("usb:/fceugx/fceugx.cfg")) == "standard-cfg");
     CHECK(h.fs.file("sd:/apps/fceugx/boot.dol") == nullptr);
     CHECK(h.fs.file(installedEmusPath("usb:")) != nullptr);
-    CHECK(h.fs.filesUnder("usb:/newlauncher/tmp/").empty());
-    CHECK(emuTmpDir("usb:") == "usb:/newlauncher/tmp");
+    CHECK(h.fs.filesUnder("usb:/rivo/tmp/").empty());
+    CHECK(emuTmpDir("usb:") == "usb:/rivo/tmp");
     CHECK(installedEmusPath("sd:") == kInstalledEmusPath);
     CHECK(onRoot("sd:/apps/vbagx/boot.dol", "usb2:") == "usb2:/apps/vbagx/boot.dol");
 }
@@ -265,38 +265,38 @@ TEST_CASE("installEmulator: ohne SD auf das <data>-Gerät (Wurzel usb:)") {
 TEST_CASE("recoverEmuInstall und clearEmuTmp mit Wurzel") {
     MemFileSystem fs;
     fs.addFile("usb:/apps/fceugx/boot.dol.old", bytes("ALT"));
-    fs.addFile("usb:/newlauncher/tmp/a.zip", bytes("x"));
+    fs.addFile("usb:/rivo/tmp/a.zip", bytes("x"));
     recoverEmuInstall(fs, "usb:");
     clearEmuTmp(fs, "usb:");
     CHECK(text(fs.file("usb:/apps/fceugx/boot.dol")) == "ALT");
-    CHECK(fs.filesUnder("usb:/newlauncher/tmp/").empty());
+    CHECK(fs.filesUnder("usb:/rivo/tmp/").empty());
 }
 
 TEST_CASE("installZipApp: freie URL, ohne Eintrag in emulators_installed.ini (Selbst-Update)") {
     Harness h;
     h.zip = test::buildZip({
-        test::dirEntry("apps/newlauncher/"),
-        test::storedEntry("apps/newlauncher/boot.dol", "NL-NEU"),
-        test::storedEntry("apps/newlauncher/meta.xml", "<app>nl</app>"),
+        test::dirEntry("apps/rivo/"),
+        test::storedEntry("apps/rivo/boot.dol", "NL-NEU"),
+        test::storedEntry("apps/rivo/meta.xml", "<app>nl</app>"),
     });
-    h.fs.addFile("sd:/apps/newlauncher/boot.dol", bytes("NL-ALT"));
+    h.fs.addFile("sd:/apps/rivo/boot.dol", bytes("NL-ALT"));
     OscApp a = appFor(h.zip);
-    a.name = "newlauncher";
-    const auto r = installZipApp(h.fs, h.io, "https://x/rel/newlauncher-0.2.0.zip", a);
+    a.name = "rivo";
+    const auto r = installZipApp(h.fs, h.io, "https://x/rel/rivo-0.2.0.zip", a);
     CHECK(r.error == EmuInstallError::None);
-    CHECK(h.lastUrl == "https://x/rel/newlauncher-0.2.0.zip");
-    CHECK(text(h.fs.file("sd:/apps/newlauncher/boot.dol")) == "NL-NEU");
+    CHECK(h.lastUrl == "https://x/rel/rivo-0.2.0.zip");
+    CHECK(text(h.fs.file("sd:/apps/rivo/boot.dol")) == "NL-NEU");
     CHECK(h.fs.file(std::string(kInstalledEmusPath)) == nullptr);
     CHECK(h.tmpEmpty());
-    CHECK(h.logHas("NL_EMU_INSTALL newlauncher ok files=2"));
+    CHECK(h.logHas("NL_EMU_INSTALL rivo ok files=2"));
 }
 
-TEST_CASE("installZipApp: ZIP ohne apps/newlauncher/boot.dol wird abgelehnt, alte DOL bleibt") {
+TEST_CASE("installZipApp: ZIP ohne apps/rivo/boot.dol wird abgelehnt, alte DOL bleibt") {
     Harness h;
     h.zip = test::buildZip({test::storedEntry("apps/andere/boot.dol", "X")});
-    h.fs.addFile("sd:/apps/newlauncher/boot.dol", bytes("NL-ALT"));
+    h.fs.addFile("sd:/apps/rivo/boot.dol", bytes("NL-ALT"));
     OscApp a = appFor(h.zip);
-    a.name = "newlauncher";
+    a.name = "rivo";
     CHECK(installZipApp(h.fs, h.io, "https://x/a.zip", a).error == EmuInstallError::BadZip);
-    CHECK(text(h.fs.file("sd:/apps/newlauncher/boot.dol")) == "NL-ALT");
+    CHECK(text(h.fs.file("sd:/apps/rivo/boot.dol")) == "NL-ALT");
 }

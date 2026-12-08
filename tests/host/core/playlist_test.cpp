@@ -50,12 +50,12 @@ TEST_CASE("Playlist: gleicher seed, gleiche Folge") {
 
 TEST_CASE("musicFiles filtert .ogg") {
     nl::test::MemFileSystem fs;
-    fs.addFile("sd:/newlauncher/music/a.OGG", {1});
-    fs.addFile("sd:/newlauncher/music/b.ogg", {1});
-    fs.addFile("sd:/newlauncher/music/c.mp3", {1});
-    fs.addDir("sd:/newlauncher/music/x.ogg");
-    CHECK(nl::musicFiles(fs, "sd:/newlauncher/music") ==
-          std::vector<std::string>{"sd:/newlauncher/music/a.OGG", "sd:/newlauncher/music/b.ogg"});
+    fs.addFile("sd:/rivo/music/a.OGG", {1});
+    fs.addFile("sd:/rivo/music/b.ogg", {1});
+    fs.addFile("sd:/rivo/music/c.mp3", {1});
+    fs.addDir("sd:/rivo/music/x.ogg");
+    CHECK(nl::musicFiles(fs, "sd:/rivo/music") ==
+          std::vector<std::string>{"sd:/rivo/music/a.OGG", "sd:/rivo/music/b.ogg"});
     CHECK(nl::musicFiles(fs, "sd:/fehlt").empty());
 }
 

@@ -10,11 +10,11 @@ namespace nl {
 struct DataCandidate {
     std::string device;  // "sd", "usb", "usb2" …
     bool writable;
-    bool hasDataDir;     // <gerät>:/newlauncher existiert
+    bool hasDataDir;     // <gerät>:/rivo existiert
 };
 
 struct DataDirChoice {
-    std::string path;  // z. B. "usb2:/newlauncher"; leer, wenn kein Gerät taugt
+    std::string path;  // z. B. "usb2:/rivo"; leer, wenn kein Gerät taugt
     bool create;       // Ordner muss angelegt werden
     bool readOnly;     // kein beschreibbares Gerät: Einstellungen und Verlauf werden nicht gespeichert
 };
@@ -28,7 +28,7 @@ std::string deviceFromArgv0(std::string_view argv0);
 DataDirChoice chooseDataDir(std::string_view argv0, std::span<const DataCandidate> devs);
 
 // Lohnt es, vor der Wahl USB einzuhängen? Ja, wenn das Startgerät ein USB-Gerät ist, das (noch) fehlt, oder
-// wenn kein eingehängtes Gerät newlauncher/ hat und noch kein USB-Gerät dabei ist (Ordner nur auf USB).
+// wenn kein eingehängtes Gerät rivo/ hat und noch kein USB-Gerät dabei ist (Ordner nur auf USB).
 bool wantUsbForData(std::string_view argv0, std::span<const DataCandidate> devs);
 
 }  // namespace nl

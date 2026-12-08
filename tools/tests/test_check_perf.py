@@ -23,7 +23,7 @@ def summary(**kw) -> str:
 
 
 GOOD = "\n".join([
-    "newlauncher 0.7.0",
+    "rivo 0.7.0",
     "NL_READY",
     "NL_PERF boot first_frame_ms=180 ready_ms=1420 usb_wait_ms=900 hz=60",
     "NL_PERF frames n=300 slow=0 max_ms=17.0 busy=1",

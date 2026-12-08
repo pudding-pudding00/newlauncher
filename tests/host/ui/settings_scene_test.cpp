@@ -149,12 +149,12 @@ TEST_CASE_FIXTURE(Fixture, "A auf Einrichtung öffnet den Assistenten (M13)") {
 
 TEST_CASE_FIXTURE(Fixture, "Karte passt in 480 Zeilen, die Liste scrollt mit dem Fokus (M27)") {
     ctx.height = 480.0f;
-    constexpr int kVisible = 26;
+    constexpr int kVisible = SettingsScene::kVisibleRows;
     REQUIRE(SettingsScene::kCount > kVisible);
     const gfx::Rect first = s.rowRect(ctx, 0);
     const gfx::Rect lastVisible = s.rowRect(ctx, kVisible - 1);
     CHECK(first.y >= 0.0f);
-    CHECK(lastVisible.y + lastVisible.h + 18.0f + 4.0f <= 480.0f + 0.5f);  // Hilfezeile + Rand (M24)
+    CHECK(lastVisible.y + lastVisible.h + 22.0f + 12.0f <= 480.0f + 0.5f);  // help bar + padding
     CHECK(s.scroll() == 0);
     focusRow(static_cast<SettingRow>(SettingsScene::kCount - 1));
     CHECK(s.scroll() == SettingsScene::kCount - kVisible);
@@ -163,6 +163,26 @@ TEST_CASE_FIXTURE(Fixture, "Karte passt in 480 Zeilen, die Liste scrollt mit dem
     for (int i = 0; i < SettingsScene::kCount; ++i) press(Action::Up);
     CHECK(s.focus() == 0);
     CHECK(s.scroll() == 0);
+}
+
+TEST_CASE_FIXTURE(Fixture, "Settings: PrevConsole/NextConsole page-scroll and pointer edge-scroll") {
+    CHECK(s.focus() == 0);
+    press(Action::NextConsole);
+    CHECK(s.focus() == SettingsScene::kVisibleRows / 2);
+    press(Action::PrevConsole);
+    CHECK(s.focus() == 0);
+
+    // Hover near bottom edge of list to trigger pointer edge-scrolling.
+    const gfx::Rect bottomRow = s.rowRect(ctx, SettingsScene::kVisibleRows - 1);
+    InputFrame pf;
+    pf.pointerValid = true;
+    pf.pointerX = bottomRow.x + bottomRow.w / 2;
+    pf.pointerY = bottomRow.y + bottomRow.h - 4.0f;
+    for (int i = 0; i < 20; ++i) {
+        SceneRequests r;
+        s.update(ctx, pf, 16.0f, r);
+    }
+    CHECK(s.scroll() > 0);
 }
 
 TEST_CASE_FIXTURE(Fixture, "A auf Cloud-Spielstände öffnet das Cloud-Menü (M27)") {

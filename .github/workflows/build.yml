@@ -43,9 +43,9 @@ jobs:
           python3 tools/check_licenses.py build/wii
       - uses: actions/upload-artifact@v7
         with:
-          name: newlauncher-dol-tls-${{ matrix.nl_tls }}
+          name: rivo-dol-tls-${{ matrix.nl_tls }}
           path: |
-            build/wii/newlauncher.dol
+            build/wii/rivo.dol
             build/wii/nl_selftest.dol
             build/wii/argv_echo.dol
             build/wii/game_booter.dol

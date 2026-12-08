@@ -1,9 +1,13 @@
-# newlauncher
+<p align="center">
+  <img src="assets/logo.png" alt="Rivo" width="480">
+</p>
+
+# Rivo
 
 [![CI](https://github.com/pudding-pudding00/newlauncher/actions/workflows/build.yml/badge.svg)](https://github.com/pudding-pudding00/newlauncher/actions/workflows/build.yml)
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](LICENSE)
 
-**A fast, Wii game launcher for homebrew and cIOS setups.** One library for Wii, GameCube, N64 and
+**A fast, modern Wii game launcher for homebrew and cIOS setups.** One library for Wii, GameCube, N64 and
 retro consoles, sorted by console generation.
 
 ## What it offers
@@ -44,7 +48,7 @@ python tools/build_wii.py
 python tools/wii_deploy.py E:
 ```
 
-The deploy tool refuses a card without an `apps/` folder unless you add `--init`. Then start **newlauncher**
+The deploy tool refuses a card without an `apps/` folder unless you add `--init`. Then start **rivo**
 from the Homebrew Channel. The [user guide](docs/user-guide.md) explains the folder layout, controls and
 settings.
 

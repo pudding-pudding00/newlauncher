@@ -145,7 +145,7 @@ struct LaunchTarget {
     std::optional<GcOptions> gc;           // GC mit opts: aufgelöste Optionen (Marker NL_NIN_CFG, NL_OPT_*)
     std::vector<LaunchWarning> warnings;   // M14: Hinweise, Start trotzdem möglich
     std::vector<u8> gct;                   // M15 GC: vor dem Start nach gctPath schreiben (Nintendont CheatPath)
-    std::string gctPath;                   // <spielgerät>:/newlauncher/cache/<ID6>.gct
+    std::string gctPath;                   // <spielgerät>:/rivo/cache/<ID6>.gct
     std::string emuName;                   // M16: Emulator für den Hinweis EmulatorFs
 };
 

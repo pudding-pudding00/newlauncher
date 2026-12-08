@@ -14,13 +14,14 @@ using gfx::FontSize;
 using gfx::FontWeight;
 using gfx::Rect;
 
-constexpr float kCardMaxW = 480.0f, kPad = 16.0f, kPadY = 4.0f, kTitleH = 30.0f, kRowH = 16.0f, kHelpH = 18.0f;
-constexpr int kVisibleRows = 26;  // M27: mehr Zeilen → die Liste scrollt mit dem Fokus
+constexpr float kCardMaxW = 540.0f, kPad = 20.0f, kPadY = 12.0f, kTitleH = 34.0f, kRowH = 28.0f, kHelpH = 22.0f;
+constexpr float kScrollbarW = 10.0f;
+constexpr float kEdgeZoneH = 28.0f, kEdgeStepMs = 160.0f;
 
 const Str kLabels[SettingsScene::kCount] = {
     Str::Language, Str::Appearance, Str::DarkFrom,      Str::DarkTo, Str::ThemePack,  Str::Music,       Str::Volume,
     Str::Sounds,   Str::Banners, Str::LibraryDevice, Str::SortOrder, Str::CoverRegion, Str::CoverAuto, Str::CoverStorage, Str::Rescan, Str::FetchCovers, Str::ClearCovers, Str::VcMapTitle,
-    Str::Emulators, Str::WiiGames, Str::GcGames, Str::Cloud, Str::Parental, Str::WiiloadSetting, Str::RemoteSetting, Str::TransferSetting, Str::WadManagerSetting, Str::Setup, Str::SysInfo, Str::About, Str::SelfUpdate, Str::RestartSelf,
+    Str::Emulators, Str::WiiGames, Str::GcGames, Str::AutoSaveBackup, Str::BackupAllSaves, Str::Cloud, Str::Parental, Str::WiiloadSetting, Str::RemoteSetting, Str::TransferSetting, Str::WadManagerSetting, Str::Setup, Str::SysInfo, Str::About, Str::SelfUpdate, Str::RestartSelf,
 };
 
 bool contains(Rect r, float x, float y) { return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h; }
@@ -31,7 +32,8 @@ bool sameSettings(const Config& a, const Config& b) {
            a.themeMode == b.themeMode && a.themePack == b.themePack && a.darkFromMin == b.darkFromMin && a.darkToMin == b.darkToMin &&
            a.music == b.music && a.musicVolume == b.musicVolume && a.sounds == b.sounds &&
            a.banners == b.banners &&
-           a.coverRegion == b.coverRegion && a.coverAuto == b.coverAuto && a.sortOrder == b.sortOrder &&
+           a.coverRegion == b.coverRegion && a.coverAuto == b.coverAuto && a.autoSaveBackup == b.autoSaveBackup &&
+           a.sortOrder == b.sortOrder &&
            a.wiiloadMode == b.wiiloadMode && a.remoteEnabled == b.remoteEnabled;
 }
 
@@ -44,6 +46,7 @@ AppCommand actionCommand(SettingRow r) {
         case SettingRow::Emulators: return AppCommand::OpenEmulators;
         case SettingRow::WiiGames:
         case SettingRow::GcGames: return AppCommand::OpenOptions;
+        case SettingRow::BackupAllSaves: return AppCommand::BackupAllSaves;
         case SettingRow::Cloud: return AppCommand::OpenCloud;
         case SettingRow::Parental: return AppCommand::OpenParental;
         case SettingRow::Transfer: return AppCommand::OpenTransfer;
@@ -78,6 +81,7 @@ std::string valueText(const Config& c, SettingRow r) {
         case SettingRow::Sounds: return tr(c.sounds ? Str::On : Str::Off);
         case SettingRow::Banners: return tr(c.banners ? Str::On : Str::Off);
         case SettingRow::CoverAuto: return tr(c.coverAuto ? Str::On : Str::Off);
+        case SettingRow::AutoSaveBackup: return tr(c.autoSaveBackup ? Str::On : Str::Off);
         case SettingRow::CoverStorage:
             return tr(c.coverStorage == CoverStorage::Device ? Str::CoverStorageDevice : Str::CoverStorageSd);
         case SettingRow::Library:
@@ -112,6 +116,9 @@ std::string SettingsScene::valueTextFor(SettingRow row) const {
 
 void SettingsScene::onEnter() {
     focus_ = 0;
+    scroll_ = 0;
+    scrollAnim_.snap(0.0f);
+    edgeScrollMs_ = 0.0f;
     keysSincePointerMove_ = false;
     pendingAction_ = AppCommand::None;
     holding_ = false;
@@ -130,7 +137,9 @@ Rect SettingsScene::cardRect(const UiContext& ctx) const {
 
 Rect SettingsScene::rowRect(const UiContext& ctx, int row) const {
     const Rect c = cardRect(ctx);
-    return Rect{c.x + kPad, c.y + kPadY + kTitleH + static_cast<float>(row - scroll_) * kRowH, c.w - 2 * kPad, kRowH};
+    const float sb = kCount > kVisibleRows ? kScrollbarW : 0.0f;
+    return Rect{c.x + kPad, c.y + kPadY + kTitleH + static_cast<float>(row - scroll_) * kRowH, c.w - 2 * kPad - sb,
+                kRowH};
 }
 
 int SettingsScene::hitTest(const UiContext& ctx, float x, float y) const {
@@ -159,11 +168,44 @@ void SettingsScene::update(const UiContext& ctx, const InputFrame& in, float dtM
         if (hit >= 0) focus_ = hit;
         keysSincePointerMove_ = false;
     }
+    // Pointer edge-scrolling inside the list viewport so Wiimote users can scroll without D-pad.
+    if (in.pointerValid && kCount > kVisibleRows) {
+        const Rect c = cardRect(ctx);
+        const float listTop = c.y + kPadY + kTitleH;
+        const float listBot = listTop + static_cast<float>(kVisibleRows) * kRowH;
+        const bool inX = in.pointerX >= c.x && in.pointerX <= c.x + c.w;
+        int edgeDir = 0;
+        if (inX && in.pointerY >= listTop && in.pointerY < listTop + kEdgeZoneH && scroll_ > 0) edgeDir = -1;
+        else if (inX && in.pointerY > listBot - kEdgeZoneH && in.pointerY <= listBot && scroll_ + kVisibleRows < kCount)
+            edgeDir = 1;
+        if (edgeDir != 0) {
+            edgeScrollMs_ += dtMs;
+            while (edgeScrollMs_ >= kEdgeStepMs) {
+                edgeScrollMs_ -= kEdgeStepMs;
+                const int nextScroll = std::clamp(scroll_ + edgeDir, 0, kCount - kVisibleRows);
+                if (nextScroll == scroll_) break;
+                scroll_ = nextScroll;
+                if (focus_ < scroll_) focus_ = scroll_;
+                if (focus_ >= scroll_ + kVisibleRows) focus_ = scroll_ + kVisibleRows - 1;
+            }
+        } else {
+            edgeScrollMs_ = 0.0f;
+        }
+    } else {
+        edgeScrollMs_ = 0.0f;
+    }
     if (in.pressed(Action::Up) && focus_ > 0) --focus_;
     if (in.pressed(Action::Down) && focus_ + 1 < kCount) ++focus_;
-    if (in.pressed(Action::Up) || in.pressed(Action::Down)) keysSincePointerMove_ = true;
+    if (in.pressed(Action::PrevConsole) && focus_ > 0) focus_ = std::max(0, focus_ - kVisibleRows / 2);
+    if (in.pressed(Action::NextConsole) && focus_ + 1 < kCount)
+        focus_ = std::min(kCount - 1, focus_ + kVisibleRows / 2);
+    if (in.pressed(Action::Up) || in.pressed(Action::Down) || in.pressed(Action::PrevConsole) ||
+        in.pressed(Action::NextConsole))
+        keysSincePointerMove_ = true;
     if (focus_ < scroll_) scroll_ = focus_;
     if (focus_ >= scroll_ + kVisibleRows) scroll_ = focus_ - kVisibleRows + 1;
+    scrollAnim_.to(static_cast<float>(scroll_) * kRowH);
+    scrollAnim_.update(dtMs);
     // M24: Loslassen und Fokuswechsel brechen das Halten ab.
     if (focus_ != static_cast<int>(SettingRow::ClearCovers) || !in.confirmHeld) holding_ = false;
     if (!holding_) holdMs_ = 0.0f;
@@ -231,14 +273,27 @@ void SettingsScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
     gfx::wiiPanel(dl, s, card, 18.0f, t.bg, t.barBorder);
 
     const gfx::FontFace& head = ctx.fonts->face(FontSize::Title, FontWeight::Medium);
-    gfx::drawTextEllipsis(dl, head, card.x + kPad, card.y + kPadY + head.ascent, card.w - 2 * kPad, tr(Str::Settings),
-                          t.text);
-
     const gfx::FontFace& label = ctx.fonts->face(FontSize::Body, FontWeight::Regular);
     const gfx::FontFace& value = ctx.fonts->face(FontSize::Body, FontWeight::Medium);
     const gfx::FontFace& small = ctx.fonts->face(FontSize::Small, FontWeight::Regular);
-    for (int i = scroll_; i < kCount && i < scroll_ + kVisibleRows; ++i) {
-        const Rect r = rowRect(ctx, i);
+    gfx::drawTextEllipsis(dl, head, card.x + kPad, card.y + kPadY + head.ascent, card.w - 2 * kPad - 56.0f,
+                          tr(Str::Settings), t.text);
+    char posBuf[24];
+    std::snprintf(posBuf, sizeof posBuf, "%d / %d", focus_ + 1, kCount);
+    const float posW = gfx::measureText(small, posBuf);
+    gfx::drawText(dl, small, card.x + card.w - kPad - posW, card.y + kPadY + head.ascent, posBuf, t.textMuted);
+
+    const float listTop = card.y + kPadY + kTitleH;
+    const float listH = static_cast<float>(kCount < kVisibleRows ? kCount : kVisibleRows) * kRowH;
+    const float sb = kCount > kVisibleRows ? kScrollbarW : 0.0f;
+    const float rowW = card.w - 2 * kPad - sb;
+    const float scrollPx = scrollAnim_.value();
+
+    dl.setClip(Rect{card.x + kPad - 6.0f, listTop, rowW + 12.0f, listH});
+    for (int i = 0; i < kCount; ++i) {
+        const float y = listTop + static_cast<float>(i) * kRowH - scrollPx;
+        if (y + kRowH < listTop || y > listTop + listH) continue;
+        const Rect r{card.x + kPad, y, rowW, kRowH};
         const SettingRow row = static_cast<SettingRow>(i);
         const bool enabled = live_ == nullptr || settingEnabled(*live_, row);
         if (i == focus_)
@@ -263,6 +318,21 @@ void SettingsScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
             const float p = std::min(holdProgress(), 1.0f);
             gfx::fillRect(dl, s, Rect{r.x, r.y + r.h - 3, r.w * p, 2}, t.accent);
         }
+    }
+    dl.clearClip();
+
+    if (kCount > kVisibleRows) {
+        const float trackX = card.x + card.w - kPad - 4.0f;
+        const float trackTop = listTop + 4.0f;
+        const float trackH = listH - 8.0f;
+        const float maxScrollPx = static_cast<float>(kCount - kVisibleRows) * kRowH;
+        const float thumbH = std::max(24.0f, trackH * (static_cast<float>(kVisibleRows) / static_cast<float>(kCount)));
+        const float frac = maxScrollPx > 0.0f ? std::clamp(scrollPx / maxScrollPx, 0.0f, 1.0f) : 0.0f;
+        const float thumbY = trackTop + frac * (trackH - thumbH);
+        Color trackCol = t.barBorder;
+        trackCol.a = static_cast<u8>(trackCol.a / 2);
+        gfx::roundRect(dl, s, Rect{trackX, trackTop, 4.0f, trackH}, 2.0f, trackCol);
+        gfx::roundRect(dl, s, Rect{trackX, thumbY, 4.0f, thumbH}, 2.0f, t.accent);
     }
 
     const float helpBase = card.y + card.h - kPadY - small.descent;

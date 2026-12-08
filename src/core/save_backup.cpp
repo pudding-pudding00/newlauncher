@@ -15,6 +15,18 @@ namespace {
 constexpr int kMaxSameSecond = 60;  // so viele Sicherungen in einer Sekunde sind ein Fehler, keine Absicht
 
 std::string journalPath(std::string_view dataDir) { return std::string(dataDir) + "/saves/restore.ini"; }
+std::string hashMarkerPath(std::string_view dataDir, std::string_view unitId) {
+    return backupDir(dataDir, unitId) + "/latest.sha256";
+}
+
+bool isSha256Hex(std::string_view s) {
+    if (s.size() != 64) return false;
+    for (char c : s) {
+        const bool ok = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+        if (!ok) return false;
+    }
+    return true;
+}
 
 std::span<const u8> asBytes(std::string_view s) { return {reinterpret_cast<const u8*>(s.data()), s.size()}; }
 
@@ -105,8 +117,25 @@ Result<void> pruneBackups(FileSystem& fs, std::string_view dataDir, std::string_
     return Result<void>::ok();
 }
 
-Result<BackupInfo> backupUnit(FileSystem& fs, std::string_view dataDir, const SaveUnit& u, std::string_view title,
-                              std::string_view device, u64 now) {
+std::string lastBackupHash(FileSystem& fs, std::string_view dataDir, std::string_view unitId) {
+    const std::vector<std::string> backups = listBackups(fs, dataDir, unitId);
+    if (backups.empty()) return {};
+    if (auto raw = fs.readAll(hashMarkerPath(dataDir, unitId), 128); raw.isOk()) {
+        std::string s(reinterpret_cast<const char*>(raw.value().data()), raw.value().size());
+        while (!s.empty() && (s.back() == '\n' || s.back() == '\r' || s.back() == ' ')) s.pop_back();
+        if (isSha256Hex(s)) return s;
+    }
+    const std::string newest = backupDir(dataDir, unitId) + "/" + backups.front();
+    auto zip = fs.readAll(newest, kMaxSaveUnitBytes * 2);
+    if (!zip.isOk()) return {};
+    auto pkg = unpackSave(zip.value());
+    if (!pkg.isOk()) return {};
+    return pkg.value().meta.hash;
+}
+
+namespace {
+Result<BackupInfo> backupUnitImpl(FileSystem& fs, std::string_view dataDir, const SaveUnit& u, std::string_view title,
+                                  std::string_view device, u64 now, bool skipIfUnchanged) {
     using R = Result<BackupInfo>;
     auto files = readUnit(fs, u);
     if (!files.isOk()) return R::err(files.error());
@@ -115,6 +144,14 @@ Result<BackupInfo> backupUnit(FileSystem& fs, std::string_view dataDir, const Sa
         info.empty = true;
         return R::ok(std::move(info));
     }
+    info.hash = contentHash(files.value());
+    if (skipIfUnchanged) {
+        const std::string prev = lastBackupHash(fs, dataDir, u.id);
+        if (!prev.empty() && prev == info.hash) {
+            info.unchanged = true;
+            return R::ok(std::move(info));
+        }
+    }
     SaveMeta meta;
     meta.unit = u.id;
     meta.title = std::string(title);
@@ -122,7 +159,6 @@ Result<BackupInfo> backupUnit(FileSystem& fs, std::string_view dataDir, const Sa
     meta.saved = now;
     auto zip = packSave(meta, files.value());
     if (!zip.isOk()) return R::err(zip.error());
-    info.hash = contentHash(files.value());
     for (SaveFile& f : files.value()) info.paths.push_back(std::move(f.path));
     files.value() = {};  // Rohdaten freigeben, bevor das ZIP geschrieben wird (Speicher bei 16 MiB)
     const std::string dir = backupDir(dataDir, u.id);
@@ -131,10 +167,28 @@ Result<BackupInfo> backupUnit(FileSystem& fs, std::string_view dataDir, const Sa
     for (int i = 0; i < kMaxSameSecond && exists(fs, path); ++i) path = dir + "/" + backupFileName(++t);
     if (exists(fs, path)) return R::err(Error{ErrorCode::IoError, "Sicherung: kein freier Name in " + dir});
     if (auto r = writeFile(fs, path, zip.value()); !r.isOk()) return R::err(r.error());
+    (void)writeFile(fs, hashMarkerPath(dataDir, u.id), asBytes(info.hash));
     info.zipPath = std::move(path);
     const std::string_view name = std::string_view(info.zipPath).substr(dir.size() + 1);
     if (auto r = pruneBackups(fs, dataDir, u.id, kKeepBackups, name); !r.isOk()) return R::err(r.error());
     return R::ok(std::move(info));
+}
+}  // namespace
+
+Result<BackupInfo> backupUnit(FileSystem& fs, std::string_view dataDir, const SaveUnit& u, std::string_view title,
+                              std::string_view device, u64 now) {
+    return backupUnitImpl(fs, dataDir, u, title, device, now, false);
+}
+
+Result<BackupInfo> backupUnitIfChanged(FileSystem& fs, std::string_view dataDir, const SaveUnit& u,
+                                       std::string_view title, std::string_view device, u64 now) {
+    return backupUnitImpl(fs, dataDir, u, title, device, now, true);
+}
+
+Result<void> deleteBackup(FileSystem& fs, std::string_view dataDir, std::string_view unitId, std::string_view fileName) {
+    auto r = fs.removeFile(backupDir(dataDir, unitId) + "/" + std::string(fileName));
+    if (r.isOk()) (void)fs.removeFile(hashMarkerPath(dataDir, unitId));
+    return r;
 }
 
 std::string serializeJournal(const RestoreJournal& j) {

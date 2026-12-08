@@ -6,7 +6,7 @@ using nl::test::FailingFs;
 using nl::test::MemFileSystem;
 
 namespace {
-constexpr std::string_view kData = "sd:/newlauncher";
+constexpr std::string_view kData = "sd:/rivo";
 constexpr u64 kNow = 1764115200;  // 2025-11-26 00:00:00 UTC
 const std::string kDir = "nand:/title/00010000/524d4750/data";
 
@@ -46,7 +46,7 @@ void checkOriginal(MemFileSystem& fs) {
 TEST_CASE("backupFileName und backupDir") {
     CHECK(backupFileName(kNow) == "20251126-000000.zip");
     CHECK(backupFileName(kNow + 3661) == "20251126-010101.zip");
-    CHECK(backupDir(kData, "wii-RMGP") == "sd:/newlauncher/saves/wii-RMGP");
+    CHECK(backupDir(kData, "wii-RMGP") == "sd:/rivo/saves/wii-RMGP");
 }
 
 TEST_CASE("backupUnit: sechste Sicherung löscht die älteste, Liste neueste zuerst") {
@@ -85,7 +85,7 @@ TEST_CASE("backupUnit: leere Einheit legt kein ZIP an") {
 }
 
 TEST_CASE("Journal: hin und zurück") {
-    RestoreJournal j{"wii-RMGP", kDir, "sd:/newlauncher/saves/wii-RMGP/x.zip", {"sub/c.bin", "d.bin"}, RestorePhase::Verifying};
+    RestoreJournal j{"wii-RMGP", kDir, "sd:/rivo/saves/wii-RMGP/x.zip", {"sub/c.bin", "d.bin"}, RestorePhase::Verifying};
     auto p = parseJournal(serializeJournal(j));
     CHECK(p.has_value());
     if (!p) return;
@@ -229,4 +229,37 @@ TEST_CASE("restoreUnit: liest den alten Stand nur einmal") {
     for (const std::string& p : fs.readAllPaths)
         if (p.rfind(kDir + "/", 0) == 0) ++unitReads;
     CHECK(unitReads == 3 + 4);  // Sicherung liest die 3 alten Dateien, Prüfung danach die 4 neuen
+}
+
+TEST_CASE("backupUnitIfChanged: skips duplicate ZIP when save is unchanged, writes when changed") {
+    MemFileSystem fs;
+    seed(fs);
+    auto b1 = backupUnitIfChanged(fs, kData, unit(), "Galaxy", "Wii", kNow);
+    REQUIRE(b1.isOk());
+    CHECK_FALSE(b1.value().empty);
+    CHECK_FALSE(b1.value().unchanged);
+    CHECK(listBackups(fs, kData, "wii-RMGP").size() == 1);
+
+    // Identical save → skipped, no duplicate ZIP created.
+    auto b2 = backupUnitIfChanged(fs, kData, unit(), "Galaxy", "Wii", kNow + 60);
+    REQUIRE(b2.isOk());
+    CHECK(b2.value().unchanged);
+    CHECK(b2.value().zipPath.empty());
+    CHECK(listBackups(fs, kData, "wii-RMGP").size() == 1);
+
+    // Mutate save → creates a new backup.
+    fs.addFile(kDir + "/a.bin", bytes("A-changed"));
+    auto b3 = backupUnitIfChanged(fs, kData, unit(), "Galaxy", "Wii", kNow + 120);
+    REQUIRE(b3.isOk());
+    CHECK_FALSE(b3.value().unchanged);
+    CHECK(listBackups(fs, kData, "wii-RMGP").size() == 2);
+
+    // Deleting the newest backup invalidates latest.sha256 so the current save is backed up again.
+    const auto newest = listBackups(fs, kData, "wii-RMGP").front();
+    CHECK(deleteBackup(fs, kData, "wii-RMGP", newest).isOk());
+    CHECK(listBackups(fs, kData, "wii-RMGP").size() == 1);
+    auto b4 = backupUnitIfChanged(fs, kData, unit(), "Galaxy", "Wii", kNow + 180);
+    REQUIRE(b4.isOk());
+    CHECK_FALSE(b4.value().unchanged);
+    CHECK(listBackups(fs, kData, "wii-RMGP").size() == 2);
 }

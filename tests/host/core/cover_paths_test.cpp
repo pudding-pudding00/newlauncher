@@ -15,7 +15,7 @@ TEST_CASE("coverStem") {
 }
 
 TEST_CASE("Cover-Pfade") {
-    CHECK(coverSrcPath("sd:", "nes/X") == "sd:/newlauncher/covers_src/nes/X.png");
-    CHECK(coverTexPath("sd:", "nes/X") == "sd:/newlauncher/cache/covers/nes/X.tex");
-    CHECK(coverTexPath("usb:", "wii/RMCP01") == "usb:/newlauncher/cache/covers/wii/RMCP01.tex");
+    CHECK(coverSrcPath("sd:", "nes/X") == "sd:/rivo/covers_src/nes/X.png");
+    CHECK(coverTexPath("sd:", "nes/X") == "sd:/rivo/cache/covers/nes/X.tex");
+    CHECK(coverTexPath("usb:", "wii/RMCP01") == "usb:/rivo/cache/covers/wii/RMCP01.tex");
 }

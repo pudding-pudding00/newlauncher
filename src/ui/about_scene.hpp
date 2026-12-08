@@ -1,7 +1,7 @@
 #pragma once
 // Seite „Über“ hinter Einstellungen (M11, Spec v2 3.4): Version, Build-Option HTTPS, GPLv3-Hinweis und die
 // Drittanbieter-Komponenten mit Lizenz. Die Liste entsteht zur Build-Zeit aus THIRD_PARTY.md
-// (cmake/NlAboutEntries.cmake); die Volltexte stehen in apps/newlauncher/THIRD_PARTY.txt.
+// (cmake/NlAboutEntries.cmake); die Volltexte stehen in apps/rivo/THIRD_PARTY.txt.
 
 #include <span>
 #include <string>

@@ -24,6 +24,7 @@ constexpr std::string_view kWiiIos[] = {"auto"};             // dazu 200–255
 constexpr std::string_view kWiiReturnTo[] = {"none", "rivo", "hbc"};  // plus 16 hex digits or "self" alias
 constexpr std::string_view kWiiHook[] = {"vbi", "kpad", "joypad", "gxdraw", "gxflush", "ossleep", "axframe"};
 constexpr std::string_view kWiiSave[] = {"real", "emu"};
+constexpr std::string_view kWiiVcBoot[] = {"auto", "booter", "direct"};
 
 constexpr std::string_view kGcVideo[] = {"auto", "pal50", "pal60", "ntsc", "mpal", "none"};
 constexpr std::string_view kGcMemcard[] = {"emu", "multi", "real"};
@@ -40,7 +41,7 @@ struct Def {
     Special special = Special::None;
 };
 
-constexpr std::array<Def, 16> kWiiDefs{{
+constexpr std::array<Def, 17> kWiiDefs{{
     {"video", kWiiVideo, 1},
     {"video_patch", kWiiVideoPatch, 0},
     {"vipatch", kSwitch, 0},
@@ -57,6 +58,7 @@ constexpr std::array<Def, 16> kWiiDefs{{
     {"ios", kWiiIos, 0, Special::Ios},
     {"return_to", kWiiReturnTo, 0, Special::ReturnTo},
     {"save", kWiiSave, 0},
+    {"vc_boot", kWiiVcBoot, 0},
 }};
 
 constexpr std::array<Def, 11> kGcDefs{{
@@ -194,6 +196,7 @@ WiiOptions resolveWiiOptions(const IniDoc& config, const IniDoc& games, std::str
         else if (d.key == "hook") o.hookType = static_cast<u8>(i + 1);
         else if (d.key == "ios") o.ios = parseIosValue(r.value);
         else if (d.key == "save") o.saveEmu = i == 1;
+        else if (d.key == "vc_boot") o.vcBoot = static_cast<VcBootMode>(i);
         else if (d.key == "return_to") {
             if (r.value == "rivo" || r.value == "self") {
                 c.returnTo = kReturnToRivo;

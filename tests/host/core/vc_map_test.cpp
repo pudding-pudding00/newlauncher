@@ -100,3 +100,27 @@ TEST_CASE("VcMap::serialize legt [map] an, wenn die Datei keinen hat") {
     CHECK(m.serialize("; nur Kommentar\n") == "; nur Kommentar\n[map]\nn64/A.z64 = 0001000100000001\n");
     CHECK(m.serialize("") == "[map]\nn64/A.z64 = 0001000100000001\n");
 }
+
+TEST_CASE("autoMapVcChannels ordnet unzugeordnete N64-Spiele automatisch zu ohne manuelle Einträge zu überschreiben") {
+    const std::vector<ChannelInfo> channels = {
+        {0x000100014E415245ULL, "Majora's Mask"},
+        {0x000100014E414145ULL, "Super Mario 64"},
+        {0x000100014E414345ULL, "Ocarina of Time"},
+    };
+    const std::vector<VcGameRef> games = {
+        {"n64/mm.z64", "The Legend of Zelda - Majora's Mask (Europe)"},
+        {"n64/sm64.z64", "Super Mario 64 (USA)"},
+        {"n64/manual.z64", "Ocarina of Time (USA)"},
+    };
+    VcMap m;
+    m.set("n64/manual.z64", 0x000100014E414350ULL);  // manual mapping must be preserved
+
+    CHECK(vcMatchScore("The Legend of Zelda - Majora's Mask (Europe)", "Majora's Mask") >= kVcAutoMapThreshold);
+    const std::size_t added = autoMapVcChannels(m, games, channels);
+    CHECK(added == 2);
+    CHECK(m.titleFor("n64/mm.z64") == 0x000100014E415245ULL);
+    CHECK(m.titleFor("n64/sm64.z64") == 0x000100014E414145ULL);
+    CHECK(m.titleFor("n64/manual.z64") == 0x000100014E414350ULL);
+    // Second run adds nothing
+    CHECK(autoMapVcChannels(m, games, channels) == 0);
+}

@@ -120,6 +120,20 @@ TEST_CASE("Zeile Systeminfo steht vor Über und ist eine Aktion (M13)") {
     CHECK(isAction(SettingRow::SysInfo));
 }
 
+TEST_CASE("categoryRows deckt alle SettingRows genau einmal ab") {
+    std::vector<int> seen(static_cast<std::size_t>(SettingRow::Count), 0);
+    for (int ci = 0; ci < static_cast<int>(SettingCategory::Count); ++ci) {
+        const auto cat = static_cast<SettingCategory>(ci);
+        const auto rows = categoryRows(cat);
+        CHECK_FALSE(rows.empty());
+        for (SettingRow r : rows) {
+            ++seen[static_cast<std::size_t>(r)];
+            CHECK(categoryOf(r) == cat);
+        }
+    }
+    for (int count : seen) CHECK(count == 1);
+}
+
 TEST_CASE("Zeile Einrichtung steht vor Systeminfo und ist eine Aktion (M13 Task 5)") {
     CHECK(static_cast<int>(SettingRow::Setup) + 1 == static_cast<int>(SettingRow::SysInfo));
     CHECK(isAction(SettingRow::Setup));

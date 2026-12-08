@@ -12,8 +12,8 @@ std::size_t rowOf(const OptionsModel& m, std::string_view key) {
 }
 }  // namespace
 
-TEST_CASE("OptionsModel: Wii 16 Zeilen, GC 11, andere Konsolen keine") {
-    CHECK(OptionsModel(Console::Wii, "RMGP01", "", "").rows() == 16);
+TEST_CASE("OptionsModel: Wii 17 Zeilen, GC 11, andere Konsolen keine") {
+    CHECK(OptionsModel(Console::Wii, "RMGP01", "", "").rows() == 17);
     CHECK(OptionsModel(Console::Gc, "GM8P01", "", "").rows() == 11);
     CHECK(OptionsModel(Console::Nes, "", "", "").rows() == 0);
 }

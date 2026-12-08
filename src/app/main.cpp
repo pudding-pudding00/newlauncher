@@ -671,8 +671,8 @@ int main(int argc, char** argv) {
     if (statsUnreadable) nl::log::line("NL_WARN stats.ini nicht lesbar, wird nicht überschrieben");
     nl::log::line("NL_STATS n=%u", static_cast<unsigned>(playStats.size()));
 
-    // N64-Startwege (Spec 6.6): Kanäle im NAND und die beiden Emulator-DOLs, einmal pro Sitzung.
-    const std::vector<u64> installedTitles = nl::platform::installedTitleIds();
+    // N64-Startwege (Spec 6.6): Kanäle im NAND und die beiden Emulator-DOLs (nach WAD-Install aktualisiert).
+    std::vector<u64> installedTitles = nl::platform::installedTitleIds();
     nl::log::line("NL_NAND channels=%u", static_cast<unsigned>(installedTitles.size()));
     // Nicht const: nach einer Emulator-Installation (Spec 6.9) neu bestimmt.
     bool not64Dol = false, wii64Dol = false;
@@ -690,8 +690,38 @@ int main(int argc, char** argv) {
         in.wii64Dol = wii64Dol;
         return in;
     };
-    std::vector<nl::ChannelInfo> channels;  // Namen erst beim ersten Öffnen des VC-Dialogs
+    std::vector<nl::ChannelInfo> channels;  // Namen erst beim ersten Öffnen des VC-Dialogs oder Auto-Match
     bool channelsLoaded = false;
+    [[maybe_unused]] bool vcAutoMapRan = false;
+    auto ensureChannelsLoaded = [&]() {
+        if (channelsLoaded) return;
+        channels = nl::platform::loadChannelNames(installedTitles, nl::platform::bannerLangFor(nl::ui::language()));
+        channelsLoaded = true;
+        nl::log::line("NL_VC_CHANNELS n=%u", static_cast<unsigned>(channels.size()));
+        for (const nl::ChannelInfo& c : channels)
+            nl::log::line("NL_VC_CHANNEL %s %s", nl::formatTitleId(c.titleId).c_str(),
+                          nl::channelDisplayName(c).c_str());
+    };
+    auto autoMapN64Vc = [&]() {
+        if (installedTitles.empty()) return;
+        std::vector<nl::VcGameRef> n64Games;
+        bool anyUnmapped = false;
+        for (const nl::Game& g : store.games()) {
+            if (g.console != nl::Console::N64 || g.key == nullptr) continue;
+            n64Games.push_back({g.key, g.title != nullptr ? std::string_view(g.title) : std::string_view(g.key)});
+            if (!vcMapping.titleFor(g.key).has_value()) anyUnmapped = true;
+        }
+        if (!anyUnmapped) return;
+        ensureChannelsLoaded();
+        const std::size_t added = nl::autoMapVcChannels(vcMapping, n64Games, channels);
+        if (added == 0) return;
+        std::string text = vcMapping.serialize(vcMapText);
+        if (data.writable && writeText(fs, vcMapPath.c_str(), text)) {
+            vcMapText = std::move(text);
+        }
+        nl::log::line("NL_VCMAP_AUTO added=%u total=%u", static_cast<unsigned>(added),
+                      static_cast<unsigned>(vcMapping.size()));
+    };
     // Ein Index je Gerät (Spec v2 5.2); store hält die zusammengeführte Sicht.
     std::vector<nl::DeviceIndex> deviceIndexes;
     auto saveIndexes = [&]() {
@@ -1379,19 +1409,24 @@ int main(int argc, char** argv) {
         }
         if (target.isOk() && target.value().kind == nl::LaunchTarget::Kind::Channel && launchAllowed) {
             const u64 titleId = target.value().titleId;
-            const std::vector<nl::CiosEntry> found = nl::platform::scanCios();
             const std::string tidHex = nl::formatTitleId(titleId);
             nl::WiiOptions options = nl::resolveWiiOptions(configDoc, gamesDoc, tidHex);
-            if (options.returnToRivo) options.cfg.returnTo = nl::rivoReturnTo(installedTitles);
-            if (options.returnToHbc) options.cfg.returnTo = nl::hbcReturnTo(installedTitles);
-            const nl::CiosChoice choice = nl::chooseCios(found, options.ios, config.wiiIos);
-            const nl::CiosStatus cios = nl::ciosStatusFor(found, choice);
-            if (auto plan = nl::preflightSysChannel(titleId, cios, false, options); plan.isOk()) {
-                nl::log::line("NL_LAUNCH_VC %s booter=1 vid=%u patch=%u ios=%u", tidHex.c_str(),
-                              static_cast<unsigned>(plan.value().options.cfg.vidMode),
-                              static_cast<unsigned>(plan.value().options.cfg.patchVidMode),
-                              static_cast<unsigned>(plan.value().iosSlot));
-                nl::applyEmuChannelPlan(target.value(), std::move(plan.value()));
+            if (options.vcBoot == nl::VcBootMode::Direct) {
+                nl::log::line("NL_LAUNCH_VC %s booter=0 direct=1", tidHex.c_str());
+            } else {
+                const std::vector<nl::CiosEntry> found = nl::platform::scanCios();
+                if (options.returnToRivo) options.cfg.returnTo = nl::rivoReturnTo(installedTitles);
+                if (options.returnToHbc) options.cfg.returnTo = nl::hbcReturnTo(installedTitles);
+                const nl::CiosChoice choice = nl::chooseCios(found, options.ios, config.wiiIos);
+                const nl::CiosStatus cios = nl::ciosStatusFor(found, choice);
+                if (auto plan = nl::preflightSysChannel(titleId, cios, false, options); plan.isOk()) {
+                    nl::log::line("NL_LAUNCH_VC %s booter=1 vid=%u patch=%u vipatch=%u ios=%u", tidHex.c_str(),
+                                  static_cast<unsigned>(plan.value().options.cfg.vidMode),
+                                  static_cast<unsigned>(plan.value().options.cfg.patchVidMode),
+                                  static_cast<unsigned>(plan.value().options.cfg.vipatch),
+                                  static_cast<unsigned>(plan.value().iosSlot));
+                    nl::applyEmuChannelPlan(target.value(), std::move(plan.value()));
+                }
             }
         }
         if (target.isOk() && target.value().kind == nl::LaunchTarget::Kind::Wii && !target.value().channelPlanned) {
@@ -2598,8 +2633,15 @@ int main(int argc, char** argv) {
             nin = nl::findNintendontVersion(fs, emulators.nintendont().dol);
         const bool isVWii =
             nl::platformForSysMenu(nl::platform::sysMenuVersion(), nl::platform::latteDetected()) == nl::Platform::VWii;
-        optionsScene.open(nl::OptionsModel(c, g != nullptr ? std::string(g->key) : std::string(), configText,
-                                           std::move(*gamesText), nin, isVWii),
+        nl::Console optConsole = c;
+        std::string optId = g != nullptr ? std::string(g->key) : std::string();
+        if (g != nullptr && c == nl::Console::N64) {
+            const auto mapped = vcMapping.titleFor(g->key);
+            if (!mapped) return;
+            optConsole = nl::Console::Wii;
+            optId = nl::formatTitleId(*mapped);
+        }
+        optionsScene.open(nl::OptionsModel(optConsole, std::move(optId), configText, std::move(*gamesText), nin, isVWii),
                           g != nullptr && g->title != nullptr ? std::string(g->title) : std::string());
         scenes.push(&optionsScene);
         nl::log::line("NL_SCENE options");
@@ -3244,7 +3286,9 @@ int main(int argc, char** argv) {
                                                                                            : nl::ui::Str::WadInstallOk),
                               name.c_str());
                 // Refresh channels / EmuNAND library after a successful install or uninstall.
+                installedTitles = nl::platform::installedTitleIds();
                 channelsLoaded = false;
+                if (done->kind == nl::platform::WadJobKind::Install) autoMapN64Vc();
                 scanEmuNandChannels();
                 mainScene.setLibrary(libraryView(), mainScene.focusedKey());
             }
@@ -3654,13 +3698,7 @@ int main(int argc, char** argv) {
             }
             case nl::ui::AppCommand::OpenVcMap: {
                 nl::log::line("NL_CMD %s", nl::ui::appCommandName(cmd));
-                if (!channelsLoaded) {
-                    channels = nl::platform::loadChannelNames(installedTitles, nl::platform::bannerLangFor(nl::ui::language()));
-                    channelsLoaded = true;
-                    nl::log::line("NL_VC_CHANNELS n=%u", static_cast<unsigned>(channels.size()));
-                    for (const nl::ChannelInfo& c : channels)
-                        nl::log::line("NL_VC_CHANNEL %s %s", nl::formatTitleId(c.titleId).c_str(), nl::channelDisplayName(c).c_str());
-                }
+                ensureChannelsLoaded();
                 std::vector<nl::ui::VcMapRow> rows;
                 for (const nl::Game& g : store.games()) {
                     if (g.console != nl::Console::N64) continue;
@@ -4494,6 +4532,11 @@ int main(int argc, char** argv) {
             const auto recentSpan = store.recent();
             std::vector<const nl::Game*> recent(recentSpan.begin(), recentSpan.end());
             if (!recent.empty()) (void)saveWorker.startBackupAll(makeSaveBatchCollector(std::move(recent), 3), true);
+        }
+        if (!vcAutoMapRan && readyReported && !worker.running()) {
+            vcAutoMapRan = true;
+            autoMapN64Vc();
+            refreshDetailsAll();
         }
         // Once per session on boot: silently upgrade an older Rivo forwarder in Priiloader, or prompt once
         // if Priiloader still has a stale direct copy of Rivo's boot.dol.

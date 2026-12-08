@@ -160,6 +160,10 @@ std::string VcMap::serialize(std::string_view original) const {
 }
 
 float vcMatchScore(std::string_view romTitle, std::string_view channelName) {
+    const std::string fa = foldForSearch(stripTags(romTitle));
+    const std::string fb = foldForSearch(stripTags(channelName));
+    if (fa.empty() || fb.empty()) return 0.0f;
+    if (fa == fb) return 1.0f;
     const std::vector<u16> a = bigrams(romTitle);
     const std::vector<u16> b = bigrams(channelName);
     if (a.empty() || b.empty()) return 0.0f;
@@ -169,7 +173,14 @@ float vcMatchScore(std::string_view romTitle, std::string_view channelName) {
         else if (b[j] < a[i]) ++j;
         else { ++common; ++i; ++j; }
     }
-    return 2.0f * static_cast<float>(common) / static_cast<float>(a.size() + b.size());
+    float dice = 2.0f * static_cast<float>(common) / static_cast<float>(a.size() + b.size());
+    // Wii channel banners often abbreviate long titles (e.g. "Majora's Mask" vs "The Legend of Zelda - Majora's Mask").
+    const std::string& shorter = fa.size() <= fb.size() ? fa : fb;
+    const std::string& longer = fa.size() <= fb.size() ? fb : fa;
+    if (shorter.size() >= 8 && longer.find(shorter) != std::string::npos) {
+        dice = std::max(dice, 0.80f);
+    }
+    return dice;
 }
 
 std::optional<std::size_t> suggestChannel(std::string_view romTitle, std::span<const ChannelInfo> channels) {
@@ -183,6 +194,38 @@ std::optional<std::size_t> suggestChannel(std::string_view romTitle, std::span<c
         }
     }
     return best;
+}
+
+std::size_t autoMapVcChannels(VcMap& map, std::span<const VcGameRef> games, std::span<const ChannelInfo> channels,
+                              float threshold) {
+    if (games.empty() || channels.empty()) return 0;
+    std::vector<u64> used;
+    for (const VcGameRef& g : games) {
+        if (const auto id = map.titleFor(g.key)) used.push_back(*id);
+    }
+    auto isUsed = [&](u64 id) { return std::find(used.begin(), used.end(), id) != used.end(); };
+
+    std::size_t added = 0;
+    for (const VcGameRef& g : games) {
+        if (map.titleFor(g.key).has_value()) continue;
+        std::optional<std::size_t> best;
+        float bestScore = 0.0f;
+        for (std::size_t i = 0; i < channels.size(); ++i) {
+            if (isUsed(channels[i].titleId)) continue;
+            const float s = vcMatchScore(g.title, channels[i].name);
+            if (s >= threshold && (!best || s > bestScore)) {
+                best = i;
+                bestScore = s;
+            }
+        }
+        if (best) {
+            const u64 tid = channels[*best].titleId;
+            map.set(g.key, tid);
+            used.push_back(tid);
+            ++added;
+        }
+    }
+    return added;
 }
 
 }  // namespace nl

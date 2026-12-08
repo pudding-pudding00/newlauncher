@@ -48,6 +48,19 @@ enum class SettingRow : u8 {
     Count
 };
 
+enum class SettingCategory : u8 {
+    Appearance,
+    Library,
+    Games,
+    Saves,
+    Network,
+    System,
+    Count
+};
+
+std::span<const SettingRow> categoryRows(SettingCategory c);
+SettingCategory categoryOf(SettingRow r);
+
 bool isAction(SettingRow r);  // Rescan, FetchCovers, ClearCovers, VcMap, Emulators, WiiGames, GcGames, Cloud, SysInfo, About, SelfUpdate, Restart: lösen etwas aus statt einen Wert zu ändern
 // dir = ±1. Uhrzeiten ±30 min mit Umlauf, Lautstärke ±10 begrenzt auf 0..100, sonst zyklisch.
 void stepSetting(Config& c, SettingRow r, int dir);

@@ -45,7 +45,18 @@ private:
 // Dice-Koeffizient über Zeichen-Bigramme der gefalteten Titel ohne Tags, 0..1.
 float vcMatchScore(std::string_view romTitle, std::string_view channelName);
 inline constexpr float kVcSuggestThreshold = 0.6f;
+inline constexpr float kVcAutoMapThreshold = 0.72f;
 // Kanal mit dem höchsten Score ab kVcSuggestThreshold; bei Gleichstand der erste.
 std::optional<std::size_t> suggestChannel(std::string_view romTitle, std::span<const ChannelInfo> channels);
+
+struct VcGameRef {
+    std::string_view key;
+    std::string_view title;
+};
+
+// Ordnet unzugeordnete Spiele automatisch passenden installierten Kanälen zu (ohne bestehende Zuordnungen zu
+// überschreiben und ohne denselben Kanal doppelt zu vergeben). Liefert die Anzahl neu gesetzter Zuordnungen.
+std::size_t autoMapVcChannels(VcMap& map, std::span<const VcGameRef> games, std::span<const ChannelInfo> channels,
+                              float threshold = kVcAutoMapThreshold);
 
 }  // namespace nl

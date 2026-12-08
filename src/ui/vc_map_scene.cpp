@@ -90,6 +90,18 @@ void VcMapScene::update(const UiContext&, const InputFrame& in, float, SceneRequ
     if (in.pressed(Action::Confirm) && !r.mapped && r.suggestion && *r.suggestion < channels_.size()) {
         select(focus_, channels_[*r.suggestion].titleId);
         out.sound = UiSound::Confirm;
+        return;
+    }
+    if (in.pressed(Action::Options)) {
+        bool any = false;
+        for (int i = 0; i < n; ++i) {
+            const VcMapRow& row = rows_[static_cast<std::size_t>(i)];
+            if (!row.mapped && row.suggestion && *row.suggestion < channels_.size()) {
+                select(i, channels_[*row.suggestion].titleId);
+                any = true;
+            }
+        }
+        if (any) out.sound = UiSound::Confirm;
     }
 }
 

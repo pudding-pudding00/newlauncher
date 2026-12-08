@@ -3,6 +3,9 @@
 #include <algorithm>
 #include <cstring>
 
+#include "core/dol.hpp"
+#include "core/launch_layout.hpp"
+
 namespace nl {
 namespace {
 
@@ -54,14 +57,29 @@ bool hasForwarderFlag(int argc, const char* const* argv) {
     return false;
 }
 
-bool needsPriiloaderMigration(FileSystem& nandFs, std::span<const u8> forwarderDol) {
-    if (forwarderDol.empty()) return false;
+PriiloaderMigrationKind checkPriiloaderMigration(FileSystem& nandFs, std::span<const u8> forwarderDol) {
+    if (forwarderDol.empty()) return PriiloaderMigrationKind::None;
     const auto existing = nandFs.readAll(kPriiloaderMainBin, kMaxPriiloaderDolBytes);
-    if (!existing.isOk()) return false;
+    if (!existing.isOk()) return PriiloaderMigrationKind::None;
     const std::vector<u8>& cur = existing.value();
     if (cur.size() == forwarderDol.size() && std::memcmp(cur.data(), forwarderDol.data(), cur.size()) == 0)
-        return false;
-    return isRivoManagedDol(cur);
+        return PriiloaderMigrationKind::None;
+    if (isRivoForwarder(cur)) return PriiloaderMigrationKind::OutdatedForwarder;
+    if (isRivoDol(cur)) return PriiloaderMigrationKind::StaleRivoDol;
+    return PriiloaderMigrationKind::None;
+}
+
+bool needsPriiloaderMigration(FileSystem& nandFs, std::span<const u8> forwarderDol) {
+    return checkPriiloaderMigration(nandFs, forwarderDol) != PriiloaderMigrationKind::None;
+}
+
+std::vector<u8> loadExternalForwarderDol(FileSystem& fs, std::string_view path) {
+    auto raw = fs.readAll(path, kMaxDolBytes);
+    if (!raw.isOk()) return {};
+    const std::span<const u8> bytes(raw.value());
+    if (!checkDolImage(bytes, kMaxDolBytes).isOk()) return {};
+    if (!isRivoForwarder(bytes)) return {};
+    return std::move(raw.value());
 }
 
 PriiloaderMigrateOutcome migratePriiloaderToForwarder(FileSystem& nandFs, std::span<const u8> forwarderDol,

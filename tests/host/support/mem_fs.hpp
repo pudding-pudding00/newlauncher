@@ -78,7 +78,9 @@ public:
     Result<void> removeFile(std::string_view file) override {
         ++writes;
         if (failWrites) return Result<void>::err(Error{ErrorCode::IoError, "schreibgeschützt"});
-        files_.erase(std::string(file));
+        const std::string p(file);
+        files_.erase(p);
+        dirs_.erase(p);
         return Result<void>::ok();
     }
 

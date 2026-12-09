@@ -50,6 +50,7 @@ public:
     void draw(const UiContext& ctx, gfx::DrawList& dl) override;
     void onEnter() override { focus_ = 0; }
 
+    gfx::Rect coverRect() const;
     gfx::Rect buttonRect(const UiContext& ctx, int index) const;
     gfx::Rect saveRect(const UiContext& ctx) const;
 

@@ -4,6 +4,7 @@
 #include <cstdio>
 
 #include "gfx/text.hpp"
+#include "ui/icons.hpp"
 #include "ui/strings.hpp"
 
 namespace nl::ui {
@@ -46,6 +47,8 @@ void HomebrewScene::open(std::vector<HomebrewApp> apps) {
     selected_ = apps_.empty() ? -1 : 0;
     scroll_ = 0;
     keysSincePointerMove_ = false;
+    popup_ = Popup::None;
+    popupFocus_ = 0;
 }
 
 const HomebrewApp* HomebrewScene::selectedApp() const {
@@ -94,7 +97,90 @@ int HomebrewScene::hitTest(const UiContext& ctx, float x, float y) const {
     return -1;
 }
 
+Rect HomebrewScene::popupCardRect(const UiContext& ctx) const {
+    const float w = std::min(430.0f, ctx.width - 64.0f);
+    const float h = popup_ == Popup::ConfirmUninstall ? 196.0f : 172.0f;
+    return Rect{(ctx.width - w) * 0.5f, (ctx.height - h) * 0.5f, w, h};
+}
+
+Rect HomebrewScene::popupButtonRect(const UiContext& ctx, int index) const {
+    const Rect pc = popupCardRect(ctx);
+    constexpr float kBtnGap = 14.0f;
+    constexpr float kBtnH = 40.0f;
+    const float btnW = (pc.w - 2.0f * kPad - kBtnGap) * 0.5f;
+    const float y = pc.y + pc.h - kPad - kBtnH;
+    return Rect{pc.x + kPad + static_cast<float>(index) * (btnW + kBtnGap), y, btnW, kBtnH};
+}
+
+int HomebrewScene::hitTestPopupButton(const UiContext& ctx, float x, float y) const {
+    for (int i = 0; i < 2; ++i) {
+        if (contains(popupButtonRect(ctx, i), x, y)) return i;
+    }
+    return -1;
+}
+
+void HomebrewScene::updatePopup(const UiContext& ctx, const InputFrame& in, SceneRequests& out) {
+    if (selectedApp() == nullptr) {
+        popup_ = Popup::None;
+        return;
+    }
+    if (in.pressed(Action::Back)) {
+        popup_ = Popup::None;
+        out.sound = UiSound::Back;
+        return;
+    }
+
+    const int before = popupFocus_;
+    if (in.pointerMoved) keysSincePointerMove_ = false;
+    if (in.pressed(Action::Left) && popupFocus_ > 0) {
+        popupFocus_ = 0;
+        keysSincePointerMove_ = true;
+    }
+    if (in.pressed(Action::Right) && popupFocus_ < 1) {
+        popupFocus_ = 1;
+        keysSincePointerMove_ = true;
+    }
+    int hit = -1;
+    if (in.pointerValid) {
+        hit = hitTestPopupButton(ctx, in.pointerX, in.pointerY);
+        if (!keysSincePointerMove_ && hit >= 0) popupFocus_ = hit;
+    }
+    if (popupFocus_ != before) {
+        out.sound = UiSound::Move;
+        return;
+    }
+
+    const bool pointerOff = in.pointerValid && !keysSincePointerMove_ && hit < 0;
+    if (in.pressed(Action::Confirm) && !pointerOff) {
+        if (popup_ == Popup::Action) {
+            if (popupFocus_ == 0) {
+                popup_ = Popup::None;
+                out.command = AppCommand::LaunchHomebrew;
+                out.sound = UiSound::Confirm;
+            } else {
+                popup_ = Popup::ConfirmUninstall;
+                popupFocus_ = 0;  // safe default: Cancel
+                keysSincePointerMove_ = true;
+                out.sound = UiSound::Open;
+            }
+        } else if (popup_ == Popup::ConfirmUninstall) {
+            if (popupFocus_ == 0) {
+                popup_ = Popup::None;
+                out.sound = UiSound::Back;
+            } else {
+                popup_ = Popup::None;
+                out.command = AppCommand::UninstallHomebrew;
+                out.sound = UiSound::Confirm;
+            }
+        }
+    }
+}
+
 void HomebrewScene::update(const UiContext& ctx, const InputFrame& in, float, SceneRequests& out) {
+    if (popup_ != Popup::None) {
+        updatePopup(ctx, in, out);
+        return;
+    }
     if (in.pressed(Action::Back)) {
         out.pop = true;
         out.sound = UiSound::Back;
@@ -136,8 +222,89 @@ void HomebrewScene::update(const UiContext& ctx, const InputFrame& in, float, Sc
 
     if (in.pressed(Action::Confirm) && selectedApp() != nullptr) {
         if (!in.pointerValid || keysSincePointerMove_ || hitTest(ctx, in.pointerX, in.pointerY) == selected_) {
-            out.command = AppCommand::LaunchHomebrew;
-            out.sound = UiSound::Confirm;
+            popup_ = Popup::Action;
+            popupFocus_ = 0;  // default to Launch
+            keysSincePointerMove_ = true;
+            out.sound = UiSound::Open;
+        }
+    }
+}
+
+void HomebrewScene::drawPopup(const UiContext& ctx, gfx::DrawList& dl) const {
+    const HomebrewApp* sel = selectedApp();
+    if (sel == nullptr) return;
+    const Theme& t = *ctx.theme;
+    const gfx::AtlasShapes& s = *ctx.shapes;
+    const Rect pc = popupCardRect(ctx);
+    const float textW = pc.w - 2.0f * kPad;
+
+    gfx::fillRect(dl, s, Rect{0, 0, ctx.width, ctx.height}, t.overlayDim);
+    gfx::wiiPanel(dl, s, pc, 18.0f, t.bg, t.barBorder);
+
+    const gfx::FontFace& titleFont = ctx.fonts->face(FontSize::Title, FontWeight::Medium);
+    const gfx::FontFace& bodyFont = ctx.fonts->face(FontSize::Body, FontWeight::Regular);
+    const gfx::FontFace& btnFont = ctx.fonts->face(FontSize::Body, FontWeight::Medium);
+    const gfx::FontFace& smallFont = ctx.fonts->face(FontSize::Small, FontWeight::Regular);
+
+    if (popup_ == Popup::Action) {
+        gfx::drawTextEllipsis(dl, titleFont, pc.x + kPad, pc.y + kPad + titleFont.ascent, textW, sel->name, t.text);
+        const std::string detail = deviceBadge(*sel);
+        if (!detail.empty()) {
+            gfx::drawTextEllipsis(dl, smallFont, pc.x + kPad, pc.y + kPad + titleFont.lineHeight + 4.0f + smallFont.ascent,
+                                  textW, detail, t.text2);
+        }
+        gfx::drawTextEllipsis(dl, smallFont, pc.x + kPad,
+                              pc.y + kPad + titleFont.lineHeight + smallFont.lineHeight + 8.0f + smallFont.ascent, textW,
+                              sel->dolPath, t.textMuted);
+
+        const char* labels[2] = {tr(Str::HomebrewActionLaunch), tr(Str::HomebrewActionUninstall)};
+        for (int i = 0; i < 2; ++i) {
+            const Rect r = popupButtonRect(ctx, i);
+            const bool focused = (popupFocus_ == i);
+            const Color bg = focused ? (i == 1 ? t.danger : t.accent) : (i == 0 ? t.accentSoft : t.tile);
+            const Color fg = focused ? t.onAccent : (i == 0 ? t.accentSoftText : t.text);
+            const Color glow = i == 1 ? t.danger : t.accent;
+            gfx::wiiButton(dl, s, r, r.h * 0.5f, bg, t.barBorder, focused, glow);
+            const float tw = gfx::measureText(btnFont, labels[i]);
+            const float cy = r.y + r.h * 0.5f;
+            const float base = cy + (btnFont.ascent - btnFont.descent) * 0.5f;
+            if (i == 0 && tw + 16.0f < r.w - 16.0f) {
+                const float startX = r.x + (r.w - (tw + 16.0f)) * 0.5f;
+                drawIconPlay(dl, s, startX + 5.0f, cy, 5.2f, fg);
+                gfx::drawText(dl, btnFont, startX + 16.0f, base, labels[i], fg);
+            } else {
+                const float tx = tw < r.w - 16.0f ? r.x + (r.w - tw) * 0.5f : r.x + 8.0f;
+                gfx::drawTextEllipsis(dl, btnFont, tx, base, r.w - 16.0f, labels[i], fg);
+            }
+        }
+    } else {
+        gfx::drawTextEllipsis(dl, titleFont, pc.x + kPad, pc.y + kPad + titleFont.ascent, textW,
+                              tr(Str::HomebrewConfirmTitle), t.danger);
+        char bodyBuf[256];
+        const std::string folder = joinPath(joinPath(sel->device, "apps"), sel->dirName);
+        std::snprintf(bodyBuf, sizeof bodyBuf, tr(Str::HomebrewConfirmBody), sel->name.c_str(), folder.c_str());
+        gfx::Line lines[3];
+        const std::string_view msg(bodyBuf);
+        const int n = gfx::wrapText(bodyFont, msg, textW, lines);
+        float y = pc.y + kPad + titleFont.lineHeight + 8.0f + bodyFont.ascent;
+        for (int i = 0; i < n; ++i) {
+            gfx::drawTextEllipsis(dl, bodyFont, pc.x + kPad, y, textW, msg.substr(lines[i].start, lines[i].length),
+                                  t.text);
+            y += bodyFont.lineHeight;
+        }
+
+        const char* labels[2] = {tr(Str::SavesCancel), tr(Str::SavesDelete)};
+        for (int i = 0; i < 2; ++i) {
+            const Rect r = popupButtonRect(ctx, i);
+            const bool focused = (popupFocus_ == i);
+            const Color bg = focused ? (i == 1 ? t.danger : t.accent) : t.tile;
+            const Color fg = focused ? t.onAccent : (i == 1 ? t.danger : t.text);
+            const Color glow = i == 1 ? t.danger : t.accent;
+            gfx::wiiButton(dl, s, r, r.h * 0.5f, bg, t.barBorder, focused, glow);
+            const float tw = gfx::measureText(btnFont, labels[i]);
+            const float tx = tw < r.w - 16.0f ? r.x + (r.w - tw) * 0.5f : r.x + 8.0f;
+            gfx::drawTextEllipsis(dl, btnFont, tx, r.y + r.h * 0.5f + (btnFont.ascent - btnFont.descent) * 0.5f,
+                                  r.w - 16.0f, labels[i], fg);
         }
     }
 }
@@ -218,6 +385,8 @@ void HomebrewScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
     // Footer help.
     gfx::drawTextEllipsis(dl, smallFont, card.x + kPad, card.y + card.h - 14.0f, textW, tr(Str::HomebrewHelp),
                           t.textMuted);
+
+    if (popup_ != Popup::None) drawPopup(ctx, dl);
 }
 
 }  // namespace nl::ui

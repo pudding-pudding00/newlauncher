@@ -67,14 +67,27 @@ void takeJoystick(ui::RawInput& r, const joystick_t& js) {
     const float ang = js.ang * 3.14159265f / 180.0f;
     takeStick(r, js.mag * std::sin(ang), js.mag * std::cos(ang));
 }
+volatile bool g_powerRequested = false;
+
+void onPowerCallback() { g_powerRequested = true; }
+void onWpadPowerCallback(s32 /*chan*/) { g_powerRequested = true; }
 }  // namespace
 
 void WiiInput::init(float logicalWidth, float logicalHeight) {
+    g_powerRequested = false;
+    SYS_SetPowerCallback(onPowerCallback);
     WPAD_Init();
+    WPAD_SetPowerButtonCallback(onWpadPowerCallback);
     WPAD_SetDataFormat(WPAD_CHAN_ALL, WPAD_FMT_BTNS_ACC_IR);
     WPAD_SetVRes(WPAD_CHAN_ALL, static_cast<u32>(logicalWidth), static_cast<u32>(logicalHeight));
     PAD_Init();
     initialized_ = true;
+}
+
+bool WiiInput::consumePowerRequest() {
+    if (!g_powerRequested) return false;
+    g_powerRequested = false;
+    return true;
 }
 
 ui::RawInput WiiInput::poll() {

@@ -56,3 +56,22 @@ TEST_CASE("banner_view: Layout ohne Größe zeichnet nichts") {
     ui::drawBanner(dl, kShapes, Rect{0, 0, 100, 75}, ui::BannerFrame{0, 0, q});
     CHECK(dl.quadCount() == 0);
 }
+
+TEST_CASE("banner_view: wide destination fits by height without clipping") {
+    gfx::DrawList dl(16, 8);
+    Quad full;
+    full.pos = {Vec2{-304, 228}, Vec2{304, 228}, Vec2{-304, -228}, Vec2{304, -228}};
+    full.uv = {Vec2{0, 0}, Vec2{1, 0}, Vec2{0, 1}, Vec2{1, 1}};
+    full.color = {Color{255, 255, 255, 255}, Color{255, 255, 255, 255}, Color{255, 255, 255, 255},
+                  Color{255, 255, 255, 255}};
+    full.texIndex = 0;
+    const Quad q[1] = {full};
+    // 608x456 (4:3) into 200x114 (wider than 4:3) -> scale = 114/456 = 0.25 -> 152x114 centered
+    ui::drawBanner(dl, kShapes, Rect{10, 20, 200, 114}, ui::BannerFrame{608, 456, q});
+    REQUIRE(dl.quadCount() == 1);
+    const auto v = dl.vertices();
+    CHECK(v[0].y == doctest::Approx(20.0f));
+    CHECK(v[2].y == doctest::Approx(134.0f));
+    CHECK(v[1].x - v[0].x == doctest::Approx(152.0f));
+}
+

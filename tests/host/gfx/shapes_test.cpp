@@ -107,3 +107,42 @@ TEST_CASE("Wii glossy primitives stay in single UI-atlas batch") {
     REQUIRE(dl.batches().size() == 1);
     CHECK(dl.batches()[0].texture == 0);
 }
+
+TEST_CASE("roundTexturedRect: 11 quads in a single texture batch with exact bounds and UVs") {
+    DrawList dl(64, 8);
+    roundTexturedRect(dl, 5, Rect{10, 20, 100, 140}, UvRect{0.1f, 0.2f, 0.9f, 0.8f}, 8.0f, Color{255, 255, 255, 200});
+    CHECK(dl.quadCount() == 11);
+    CHECK(dl.droppedQuads() == 0);
+    REQUIRE(dl.batches().size() == 1);
+    CHECK(dl.batches()[0].texture == 5);
+    CHECK_FALSE(dl.batches()[0].silhouette);
+
+    float minX = 1e9f, maxX = -1e9f, minY = 1e9f, maxY = -1e9f;
+    float minU = 1e9f, maxU = -1e9f, minV = 1e9f, maxV = -1e9f;
+    for (const Vertex& v : dl.vertices()) {
+        minX = std::min(minX, v.x);
+        maxX = std::max(maxX, v.x);
+        minY = std::min(minY, v.y);
+        maxY = std::max(maxY, v.y);
+        minU = std::min(minU, v.u);
+        maxU = std::max(maxU, v.u);
+        minV = std::min(minV, v.v);
+        maxV = std::max(maxV, v.v);
+        CHECK(v.color.a == 200);
+    }
+    CHECK(minX == doctest::Approx(10.0f));
+    CHECK(maxX == doctest::Approx(110.0f));
+    CHECK(minY == doctest::Approx(20.0f));
+    CHECK(maxY == doctest::Approx(160.0f));
+    CHECK(minU == doctest::Approx(0.1f));
+    CHECK(maxU == doctest::Approx(0.9f));
+    CHECK(minV == doctest::Approx(0.2f));
+    CHECK(maxV == doctest::Approx(0.8f));
+
+    // Silhouette mode batches separately with silhouette=true.
+    roundTexturedRect(dl, 5, Rect{10, 20, 100, 140}, UvRect{0, 0, 1, 1}, 8.0f, Color{0, 150, 255, 255}, true);
+    REQUIRE(dl.batches().size() == 2);
+    CHECK(dl.batches()[1].silhouette);
+    CHECK(dl.batches()[1].vertexCount == 11 * 4);
+}
+

@@ -24,6 +24,8 @@ constexpr float kFocusScale = 0.08f;
 constexpr float kToastMs = 2000.0f;
 constexpr float kAnimMs = 200.0f;
 constexpr float kCoverInset = 2.0f;  // M24
+constexpr float kTileRadius = 10.0f;
+constexpr float kCoverRadius = 8.0f;  // Concentric with kTileRadius - kCoverInset for crisp rounded covers
 constexpr float kEdgeScrollPx = 56.0f, kEdgeRowMs = 250.0f;  // Pointer edge-scroll strip and max speed at edge
 constexpr float kEdgeOvershootTop = 26.0f, kEdgeOvershootBottom = 32.0f;  // Lenient scroll beyond grid edges
 constexpr int kTitleLines = 3;
@@ -312,6 +314,11 @@ Rect MainScene::homeRect(const UiContext& ctx) const {
     return Rect{kBarPadX, ctx.height - infoBarH(ctx) / 2 - kButtonR - kBottomBarShiftY, 2 * kButtonR, 2 * kButtonR};
 }
 
+Rect MainScene::searchRect(const UiContext& ctx) const {
+    const Rect home = homeRect(ctx);
+    return Rect{home.x + home.w + 10.0f, home.y, 2 * kButtonR, 2 * kButtonR};
+}
+
 Rect MainScene::gearRect(const UiContext& ctx) const {
     return Rect{ctx.width - kBarPadX - 2 * kButtonR, ctx.height - infoBarH(ctx) / 2 - kButtonR - kBottomBarShiftY,
                 2 * kButtonR, 2 * kButtonR};
@@ -398,6 +405,8 @@ void MainScene::handlePointer(const UiContext& ctx, const InputFrame& in, float 
     hoverBar_ = -1;
     if (contains(homeRect(ctx), x, y)) {
         hover_ = Hover::Home;
+    } else if ((keyboard_ != nullptr || jumpBar_ != nullptr) && contains(searchRect(ctx), x, y)) {
+        hover_ = Hover::Search;
     } else if (contains(gearRect(ctx), x, y)) {
         hover_ = Hover::Gear;
     } else if (wifi_ != nullptr && contains(wifiRect(ctx), x, y)) {
@@ -507,6 +516,8 @@ void MainScene::update(const UiContext& ctx, const InputFrame& in, float dtMs, S
     if (in.pressed(Action::Confirm)) {
         if (hover_ == Hover::Home && home_ != nullptr) {
             out.push = home_;
+        } else if (hover_ == Hover::Search && (keyboard_ != nullptr || jumpBar_ != nullptr)) {
+            out.push = keyboard_ != nullptr ? keyboard_ : jumpBar_;
         } else if (hover_ == Hover::Gear) {
             out.command = AppCommand::CycleTheme;
         } else if (hover_ == Hover::Wifi && wifi_ != nullptr) {
@@ -587,18 +598,19 @@ void MainScene::drawTile(const UiContext& ctx, gfx::DrawList& dl, int index, Rec
     // Focus ring: the rounded tile ring for the placeholder, fading into a ring that follows the cover's own
     // shape (its alpha silhouette dilated by 3 px), so rounded or disc-shaped covers get a matching border.
     if (focused) {
-        gfx::roundRect(dl, s, Rect{r.x, r.y + 3.0f, r.w, r.h}, 11.0f, Color{0, 0, 0, 44});
+        gfx::roundRect(dl, s, Rect{r.x, r.y + 3.0f, r.w, r.h}, kTileRadius + 1.0f, Color{0, 0, 0, 44});
     }
     if (focused && coverAlpha < 1.0f) {
         Color halo = t.accent;
         halo.a = static_cast<u8>(static_cast<float>(halo.a) * (1.0f - coverAlpha) * 0.30f);
-        gfx::roundRect(dl, s, grow(r, 5.5f), 15.5f, halo);
+        gfx::roundRect(dl, s, grow(r, 5.5f), kTileRadius + 5.5f, halo);
         Color ring = t.accent;
         ring.a = static_cast<u8>(static_cast<float>(ring.a) * (1.0f - coverAlpha));
-        gfx::roundRect(dl, s, grow(r, 3), 13, ring);
+        gfx::roundRect(dl, s, grow(r, 3), kTileRadius + 3.0f, ring);
     }
-    gfx::roundRect(dl, s, r, 10, t.barBorder);
-    gfx::roundRect(dl, s, Rect{r.x + 1.0f, r.y + 1.0f, r.w - 2.0f, r.h - 2.0f}, 9, focused ? t.tileFocus : t.tile);
+    gfx::roundRect(dl, s, r, kTileRadius, t.barBorder);
+    gfx::roundRect(dl, s, Rect{r.x + 1.0f, r.y + 1.0f, r.w - 2.0f, r.h - 2.0f}, kTileRadius - 1.0f,
+                   focused ? t.tileFocus : t.tile);
     if (focused && coverAlpha > 0.0f) {
         Color ring = t.accent;
         ring.a = static_cast<u8>(static_cast<float>(ring.a) * coverAlpha);
@@ -606,8 +618,8 @@ void MainScene::drawTile(const UiContext& ctx, gfx::DrawList& dl, int index, Rec
         constexpr float kOffsets[8][2] = {{kRing, 0},  {-kRing, 0}, {0, kRing},     {0, -kRing},
                                           {kDiag, kDiag}, {-kDiag, kDiag}, {kDiag, -kDiag}, {-kDiag, -kDiag}};
         for (const auto& o : kOffsets)
-            dl.silhouette(cv.texture, Rect{coverRect.x + o[0], coverRect.y + o[1], coverRect.w, coverRect.h}, cv.uv,
-                          ring);
+            gfx::roundTexturedRect(dl, cv.texture, Rect{coverRect.x + o[0], coverRect.y + o[1], coverRect.w, coverRect.h},
+                                   cv.uv, kCoverRadius, ring, true);
     }
     if (!valid) return;
     const Game& g = *games_[index];
@@ -633,7 +645,7 @@ void MainScene::drawTile(const UiContext& ctx, gfx::DrawList& dl, int index, Rec
 
     if (cv.texture != 0 && cv.alpha > 0.0f) {
         const u8 a = static_cast<u8>(std::clamp(cv.alpha, 0.0f, 1.0f) * 255.0f);
-        dl.quad(cv.texture, coverRect, cv.uv, Color{255, 255, 255, a});
+        gfx::roundTexturedRect(dl, cv.texture, coverRect, cv.uv, kCoverRadius, Color{255, 255, 255, a});
     }
 
     const gfx::FontFace& label = ctx.fonts->face(FontSize::Small, FontWeight::Medium);
@@ -695,6 +707,18 @@ void MainScene::drawInfoBar(const UiContext& ctx, gfx::DrawList& dl) const {
     gfx::wiiCircleButton(dl, s, home.x + kButtonR, home.y + kButtonR, kButtonR, homeBg,
                          t.barBorder, homeHover, t.accent);
     drawIconHome(dl, s, home.x + kButtonR, home.y + kButtonR, homeHover ? t.accentSoftText : t.text, homeBg);
+
+    const bool hasSearchBtn = keyboard_ != nullptr || jumpBar_ != nullptr;
+    const Rect search = searchRect(ctx);
+    if (hasSearchBtn) {
+        const bool searchHover = hover_ == Hover::Search;
+        const Color searchBg = searchActive_ ? t.accent : (searchHover ? t.accentSoft : t.tile);
+        const Color searchFg = searchActive_ ? t.onAccent : (searchHover ? t.accentSoftText : t.text);
+        gfx::wiiCircleButton(dl, s, search.x + kButtonR, search.y + kButtonR, kButtonR, searchBg, t.barBorder,
+                             searchHover || searchActive_, t.accent);
+        drawIconSearch(dl, s, search.x + kButtonR, search.y + kButtonR, searchFg, searchBg);
+    }
+
     const bool gearHover = hover_ == Hover::Gear;
     const Color gearBg = gearHover ? t.accentSoft : t.tile;
     gfx::wiiCircleButton(dl, s, gear.x + kButtonR, gear.y + kButtonR, kButtonR, gearBg, t.barBorder, gearHover,
@@ -718,7 +742,7 @@ void MainScene::drawInfoBar(const UiContext& ctx, gfx::DrawList& dl) const {
                                                                                                  : t.textMuted;
     gfx::drawText(dl, wifiFont, wifi.x + (wifi.w - wifiW) / 2.0f, wifi.y + 39.0f, wifiLabel, wifiColor);
 
-    const float textX = home.x + home.w + 16.0f;
+    const float textX = (hasSearchBtn ? (search.x + search.w) : (home.x + home.w)) + 16.0f;
     const float maxW = wifi.x - 16.0f - textX;
     const gfx::FontFace& title = ctx.fonts->face(FontSize::Title, FontWeight::Medium);
     const gfx::FontFace& body = ctx.fonts->face(FontSize::Body, FontWeight::Regular);

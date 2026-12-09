@@ -70,6 +70,9 @@ public:
     void advance(float frames);
     const Anim* current() const { return current_; }
     float frame() const { return frame_; }
+    // Applies the active animation to state; when looping after a start animation, preserves the
+    // start animation's final keyframe state underneath the loop tracks (matching Wii nw4r::lyt).
+    void apply(const Layout& l, std::vector<PaneState>& state) const;
 
 private:
     const Anim* start_ = nullptr;

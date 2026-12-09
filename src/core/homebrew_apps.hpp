@@ -52,4 +52,7 @@ std::vector<HomebrewApp> scanHomebrewApps(FileSystem& fs, std::span<const std::s
 // Validates the target boot.dol / boot.elf and builds the LaunchPlan (+ converted DOL for ELF).
 Result<HomebrewLaunch> planHomebrewLaunch(FileSystem& fs, const HomebrewApp& app);
 
+// Recursively removes <device>/apps/<dirName> after safety validation (refuses self folders and traversal).
+Result<void> uninstallHomebrewApp(FileSystem& fs, const HomebrewApp& app);
+
 }  // namespace nl

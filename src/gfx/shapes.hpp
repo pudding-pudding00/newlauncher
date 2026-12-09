@@ -25,6 +25,9 @@ void fillTriangle(DrawList& dl, const AtlasShapes& s, float x0, float y0, float 
                   Color c);
 // Rotated rectangle centered at (cx, cy) with dimensions (w, h) and angle in radians.
 void fillQuadRotated(DrawList& dl, const AtlasShapes& s, float cx, float cy, float w, float h, float angleRad, Color c);
+// Textured rounded rectangle (11 quads in a single texture batch) with exact UV interpolation.
+// When silhouette is true, emits silhouette quads (texture alpha * vertex color) for rounded focus rings.
+void roundTexturedRect(DrawList& dl, TextureId tex, Rect r, UvRect uv, float radius, Color c, bool silhouette = false);
 
 // Wii-style glossy UI primitives (all in the single UI-atlas batch):
 // Glossy pill / rounded button with drop shadow, metallic bevel rim, vertical gradient, bottom bounce-light, and glass sheen.

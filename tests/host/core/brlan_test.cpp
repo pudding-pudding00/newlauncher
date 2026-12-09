@@ -217,3 +217,38 @@ TEST_CASE("brlan: animWork zählt die Arbeit je Bild wie applyAnim") {
     a.tracks = {pane, mat, empty};
     CHECK(animWork(l, a) == 2 + (1 + 1 * 2) + 0);
 }
+
+TEST_CASE("brlan: AnimPlayer::apply keeps start final state while loop plays") {
+    const Layout l = layout();
+    // Start fades alpha 0 -> 255 and moves logo to x=80; loop only animates y=0 -> 20.
+    const Anim start = parse(test::buildBrlan(
+        30, false, {},
+        {EntrySpec{"logo", false,
+                   {TagSpec{"RLPA", {InfoSpec{0, 0, false, {{0, -100, 0}, {30, 80, 0}}}}},
+                    TagSpec{"RLVC", {InfoSpec{0, 0x10, false, {{0, 0, 0}, {30, 255, 0}}}}}}}}));
+    const Anim loop = parse(test::buildBrlan(
+        20, true, {}, {EntrySpec{"logo", false, {TagSpec{"RLPA", {InfoSpec{0, 1, false, {{0, 0, 0}, {20, 20, 0}}}}}}}}));
+
+    AnimPlayer p;
+    p.reset(&start, &loop);
+    auto state = initialState(l);
+    p.apply(l, state);
+    CHECK(state[1].trans.x == doctest::Approx(-100));
+    CHECK(state[1].alpha == 0);
+
+    // Advance past start into loop (frame 10 of loop).
+    p.advance(40.0f);
+    CHECK(p.current() == &loop);
+    state = initialState(l);
+    p.apply(l, state);
+    CHECK(state[1].trans.x == doctest::Approx(80));
+    CHECK(state[1].alpha == 255);
+    CHECK(state[1].trans.y == doctest::Approx(10));
+
+    // Zero-frame start skips straight to loop instead of stalling.
+    Anim emptyStart;
+    emptyStart.frames = 0;
+    p.reset(&emptyStart, &loop);
+    CHECK(p.current() == &loop);
+}
+

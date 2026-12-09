@@ -3771,7 +3771,8 @@ int main(int argc, char** argv) {
         covers.beginFrame(static_cast<u32>(frameNo) + 1,
                           perf ? static_cast<float>(msSince(bootTicks)) : static_cast<float>(frameNo) * kFrameMs);
         nl::ui::SceneRequests req;
-        const nl::ui::AppCommand cmd = scenes.update(ctx, in, kFrameMs, &req);
+        nl::ui::AppCommand cmd = scenes.update(ctx, in, kFrameMs, &req);
+        if (input.consumePowerRequest()) cmd = nl::ui::AppCommand::PowerOff;
         if (req.sound != nl::UiSound::None) {
             audio.play(req.sound);
             if (config.debugLogSounds && config.sounds) nl::log::line("NL_SOUND %s", nl::uiSoundName(req.sound));
@@ -4368,6 +4369,31 @@ int main(int argc, char** argv) {
                 nl::platform::unmountAll();
                 nl::platform::shutdownVideo();
                 nl::launch::chainload(launch.plan);
+                break;
+            }
+            case nl::ui::AppCommand::UninstallHomebrew: {
+                nl::log::line("NL_CMD %s", nl::ui::appCommandName(cmd));
+                const nl::HomebrewApp* app = homebrewScene.selectedApp();
+                if (app == nullptr) break;
+                const std::string appName = app->name;
+                const std::string appDir = app->dirName;
+                auto res = nl::uninstallHomebrewApp(fs, *app);
+                if (!res.isOk()) {
+                    nl::log::line("NL_HB_UNINSTALL_FAIL dir=%s err=%s", appDir.c_str(), res.error().context.c_str());
+                    char errBuf[256];
+                    std::snprintf(errBuf, sizeof errBuf, nl::ui::tr(nl::ui::Str::HomebrewUninstallFailed),
+                                  res.error().context.c_str());
+                    homebrewScene.setStatus(errBuf);
+                    audio.play(nl::UiSound::Error);
+                    break;
+                }
+                nl::log::line("NL_HB_UNINSTALL_OK dir=%s", appDir.c_str());
+                constexpr std::string_view kHbRoots[] = {"sd:", "usb:"};
+                auto apps = nl::scanHomebrewApps(fs, kHbRoots, selfDol);
+                homebrewScene.open(std::move(apps));
+                char okBuf[128];
+                std::snprintf(okBuf, sizeof okBuf, nl::ui::tr(nl::ui::Str::HomebrewUninstalled), appName.c_str());
+                homebrewScene.setStatus(okBuf);
                 break;
             }
             case nl::ui::AppCommand::CloudConflict:

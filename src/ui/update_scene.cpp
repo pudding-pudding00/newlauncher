@@ -92,14 +92,8 @@ void UpdateScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
 
     if (hasDeterminateProgress()) {
         const Rect track{x, y, iw, kBarH};
-        gfx::roundRect(dl, s, track, kBarH / 2, t.accentSoft);
-        if (done_ > 0) {
-            const u32 clamped = done_ > total_ ? total_ : done_;
-            float fillW = iw * (static_cast<float>(clamped) / static_cast<float>(total_));
-            if (fillW < kBarH) fillW = kBarH;
-            if (fillW > iw) fillW = iw;
-            gfx::roundRect(dl, s, Rect{x, y, fillW, kBarH}, kBarH / 2, t.accent);
-        }
+        const float frac = total_ > 0 ? static_cast<float>(done_) / static_cast<float>(total_) : 0.0f;
+        gfx::wiiProgressBar(dl, s, track, frac, t.accentSoft, t.accent, t.barBorder);
     } else {
         const int lit = static_cast<int>(elapsedMs_ / 300.0f) % 3;
         for (int i = 0; i < 3; ++i) {

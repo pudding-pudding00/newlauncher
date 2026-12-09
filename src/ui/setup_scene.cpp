@@ -104,7 +104,7 @@ void SetupScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
     const Rect card = cardRect(ctx);
     const float innerW = card.w - 2 * kPad;
     gfx::fillRect(dl, s, Rect{0, 0, ctx.width, ctx.height}, t.overlayDim);
-    gfx::roundRect(dl, s, card, 16.0f, t.bg);
+    gfx::wiiPanel(dl, s, card, 18.0f, t.bg, t.barBorder);
 
     const gfx::FontFace& head = ctx.fonts->face(FontSize::Title, FontWeight::Medium);
     const gfx::FontFace& bodyM = ctx.fonts->face(FontSize::Body, FontWeight::Medium);
@@ -137,7 +137,7 @@ void SetupScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
     for (std::size_t i = 0; i < opts.size() && i < static_cast<std::size_t>(kMaxOptions); ++i) {
         const Rect row{card.x + kPad, y, innerW, kOptionH - 4.0f};
         const bool sel = i == w.selected();
-        if (sel) gfx::roundRect(dl, s, row, 8.0f, t.accent);
+        if (sel) gfx::wiiButton(dl, s, row, row.h * 0.5f, t.accent, t.barBorder, true, t.accent);
         std::string label = opts[i];
         if (i == w.suggested() && opts.size() > 1) label += suggested;
         const float base = row.y + row.h / 2 + (body.ascent - body.descent) / 2;

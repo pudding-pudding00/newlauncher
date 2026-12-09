@@ -5,6 +5,7 @@
 
 #include "core/text_fold.hpp"
 #include "gfx/text.hpp"
+#include "ui/icons.hpp"
 #include "ui/strings.hpp"
 
 namespace nl::ui {
@@ -35,39 +36,6 @@ const char* barLabel(const BarEntry& e) {
     if (e.kind == BarKind::Favorites) return tr(Str::Favorites);
     if (e.kind == BarKind::Recent) return tr(Str::Recent);
     return consoleLabel(e.console);
-}
-
-void drawHomeIcon(gfx::DrawList& dl, const gfx::AtlasShapes& s, float cx, float cy, Color c) {
-    gfx::fillRect(dl, s, Rect{cx - 7, cy - 1, 14, 10}, c);
-    gfx::fillRect(dl, s, Rect{cx - 11, cy - 4, 22, 3}, c);
-    gfx::fillRect(dl, s, Rect{cx - 7, cy - 7, 14, 3}, c);
-    gfx::fillRect(dl, s, Rect{cx - 3, cy - 10, 6, 3}, c);
-}
-
-void drawGearIcon(gfx::DrawList& dl, const gfx::AtlasShapes& s, float cx, float cy, Color c, Color hole) {
-    gfx::fillRect(dl, s, Rect{cx - 2.5f, cy - 12, 5, 24}, c);
-    gfx::fillRect(dl, s, Rect{cx - 12, cy - 2.5f, 24, 5}, c);
-    gfx::circle(dl, s, cx, cy, 9, c);
-    gfx::circle(dl, s, cx, cy, 4, hole);
-}
-
-void drawWifiIcon(gfx::DrawList& dl, const gfx::AtlasShapes& s, float x, float bottomY, WifiStatus status,
-                  float animMs, const Theme& t) {
-    // M25: verbunden 4 Balken; eingeschränkt 2 Balken + gelber Punkt; verbindet: Lauflicht; getrennt: roter Punkt.
-    constexpr float kBarW = 4.0f, kGap = 2.0f;
-    constexpr float kHeights[4] = {5.0f, 9.0f, 13.0f, 17.0f};
-    constexpr Color kWarn{230, 160, 30, 255};
-    const int runner = static_cast<int>(animMs / 250.0f) % 5;  // 0..3 Balken an, 4 = Pause
-    for (int b = 0; b < 4; ++b) {
-        Color c = t.barBorder;
-        if (status == WifiStatus::Connected) c = t.accent;
-        else if (status == WifiStatus::Limited && b < 2) c = t.accent;
-        else if (status == WifiStatus::Connecting && b <= runner && runner < 4) c = t.text2;
-        gfx::fillRect(dl, s,
-                      Rect{x + static_cast<float>(b) * (kBarW + kGap), bottomY - kHeights[b], kBarW, kHeights[b]}, c);
-    }
-    if (status == WifiStatus::Disconnected) gfx::circle(dl, s, x + 3.0f, bottomY - 14.0f, 3.0f, t.danger);
-    if (status == WifiStatus::Limited) gfx::circle(dl, s, x + 3.0f, bottomY - 14.0f, 3.0f, kWarn);
 }
 }  // namespace
 
@@ -678,13 +646,16 @@ void MainScene::drawTile(const UiContext& ctx, gfx::DrawList& dl, int index, Rec
     };
     const float tagW = gfx::measureText(label, tag) + 12.0f;
     if (tagA > 0.0f) gfx::roundRect(dl, s, Rect{r.x + 8, r.y + 8, tagW, 18}, 9, faded(t.accentSoft));
-    if (store_ != nullptr && store_->isFavorite(g.key)) gfx::circle(dl, s, r.x + r.w - 14, r.y + 17, 4, t.accent);
-    if (isGameLocked(g)) {  // Schloss: Bügel als Ring, Körper als Rechteck, auf einer Plakette links vom Favoritenpunkt
-        const float cx = r.x + r.w - 34, cy = r.y + 17;
-        gfx::roundRect(dl, s, Rect{cx - 9, cy - 9, 18, 18}, 9, t.accentSoft);
-        gfx::circle(dl, s, cx, cy - 2, 3.5f, t.accentSoftText);
-        gfx::circle(dl, s, cx, cy - 2, 2.0f, t.accentSoft);
-        gfx::fillRect(dl, s, Rect{cx - 4, cy - 1, 8, 6}, t.accentSoftText);
+    if (store_ != nullptr && store_->isFavorite(g.key)) {
+        // Glossy Wii-style favorite star badge
+        const float fx = r.x + r.w - 15.0f, fy = r.y + 17.0f;
+        gfx::circle(dl, s, fx, fy, 8.5f, t.accentSoft);
+        drawIconStar(dl, s, fx, fy, 5.8f, t.accent);
+    }
+    if (isGameLocked(g)) {  // Padlock badge left of favorite star
+        const float cx = r.x + r.w - 35.0f, cy = r.y + 17.0f;
+        gfx::circle(dl, s, cx, cy, 9.0f, t.accentSoft);
+        drawIconLock(dl, s, cx, cy, t.accentSoftText, t.accentSoft);
     }
     if (tagA > 0.0f)
         gfx::drawText(dl, label, r.x + 14, r.y + 8 + 9 + (label.ascent - label.descent) / 2, tag, faded(t.accentSoftText));
@@ -720,14 +691,16 @@ void MainScene::drawInfoBar(const UiContext& ctx, gfx::DrawList& dl) const {
 
     const Rect home = homeRect(ctx), gear = gearRect(ctx);
     const bool homeHover = hover_ == Hover::Home;
-    gfx::wiiCircleButton(dl, s, home.x + kButtonR, home.y + kButtonR, kButtonR, homeHover ? t.accentSoft : t.tile,
+    const Color homeBg = homeHover ? t.accentSoft : t.tile;
+    gfx::wiiCircleButton(dl, s, home.x + kButtonR, home.y + kButtonR, kButtonR, homeBg,
                          t.barBorder, homeHover, t.accent);
-    drawHomeIcon(dl, s, home.x + kButtonR, home.y + kButtonR, homeHover ? t.accentSoftText : t.text);
+    drawIconHome(dl, s, home.x + kButtonR, home.y + kButtonR, homeHover ? t.accentSoftText : t.text, homeBg);
     const bool gearHover = hover_ == Hover::Gear;
     const Color gearBg = gearHover ? t.accentSoft : t.tile;
     gfx::wiiCircleButton(dl, s, gear.x + kButtonR, gear.y + kButtonR, kButtonR, gearBg, t.barBorder, gearHover,
                          t.accent);
-    drawGearIcon(dl, s, gear.x + kButtonR, gear.y + kButtonR, gearHover ? t.accentSoftText : t.text, gearBg);
+    const bool darkNow = (static_cast<int>(t.bg.r) + static_cast<int>(t.bg.g) + static_cast<int>(t.bg.b)) < 384;
+    drawIconTheme(dl, s, gear.x + kButtonR, gear.y + kButtonR, darkNow, gearHover ? t.accentSoftText : t.text, gearBg);
 
     const gfx::FontFace& clock = ctx.fonts->face(FontSize::Body, FontWeight::Medium);
     const float clockW = gfx::measureText(clock, clockBuf_);
@@ -735,8 +708,8 @@ void MainScene::drawInfoBar(const UiContext& ctx, gfx::DrawList& dl) const {
     gfx::drawText(dl, clock, clockX, mid + (clock.ascent - clock.descent) / 2, clockBuf_, t.text2);
 
     const Rect wifi = wifiRect(ctx);
-    if (hover_ == Hover::Wifi) gfx::roundRect(dl, s, wifi, 10.0f, t.accentSoft);
-    drawWifiIcon(dl, s, wifi.x + (wifi.w - 22.0f) / 2.0f, wifi.y + 22.0f, ctx.wifi, wifiAnimMs_, t);
+    if (hover_ == Hover::Wifi) gfx::wiiButton(dl, s, wifi, 10.0f, t.accentSoft, t.barBorder, true, t.accent);
+    drawIconWifi(dl, s, wifi.x + wifi.w * 0.5f, wifi.y + 23.0f, ctx.wifi, wifiAnimMs_, t);
     const gfx::FontFace& wifiFont = ctx.fonts->face(FontSize::Small, FontWeight::Medium);
     const char* wifiLabel = tr(Str::Wifi);
     const float wifiW = gfx::measureText(wifiFont, wifiLabel);

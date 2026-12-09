@@ -246,12 +246,12 @@ void Keyboard::draw(const UiContext& ctx, gfx::DrawList& dl) {
     const Theme& t = *ctx.theme;
     const gfx::AtlasShapes& s = *ctx.shapes;
     const float top = panelTop(ctx);
-    gfx::fillRect(dl, s, Rect{0, top, ctx.width, ctx.height - kInfoBarH - top}, t.bar);
-    gfx::fillRect(dl, s, Rect{0, top, ctx.width, 1}, t.barBorder);
+    gfx::wiiBar(dl, s, Rect{0, top, ctx.width, ctx.height - kInfoBarH - top}, t.bar, t.barBorder, t.accent, false);
 
-    // Eingabefeld mit dem bisherigen Text
+    // Recessed input field with crisp metallic border
     const gfx::FontFace& title = ctx.fonts->face(gfx::FontSize::Title, gfx::FontWeight::Medium);
     const Rect field{(ctx.width - 420) / 2, top + 8, 420, 36};
+    gfx::roundRect(dl, s, Rect{field.x - 1.5f, field.y - 1.5f, field.w + 3.0f, field.h + 3.0f}, 11.5f, t.barBorder);
     gfx::roundRect(dl, s, field, 10, t.bg);
     const std::string shown = visibleText(title, field.w - 24);
     gfx::drawTextEllipsis(dl, title, field.x + 12, field.y + field.h / 2 + (title.ascent - title.descent) / 2, field.w - 24,
@@ -260,7 +260,7 @@ void Keyboard::draw(const UiContext& ctx, gfx::DrawList& dl) {
     const gfx::FontFace& f = ctx.fonts->face(gfx::FontSize::Body, gfx::FontWeight::Medium);
     if (hasFilter()) {  // wie in der A–Z-Leiste
         const Rect r = filterRect(ctx);
-        gfx::roundRect(dl, s, r, 10, filterRow_ ? t.accent : t.bar);
+        gfx::wiiButton(dl, s, r, r.h * 0.5f, filterRow_ ? t.accent : t.bar, t.barBorder, filterRow_, t.accent);
         const std::string label =
             std::string(tr(Str::Filter)) + ":  < " + filter_->filterLabel(filter_->filterIndex()) + " >";
         const float w = gfx::measureText(f, label.c_str());
@@ -271,7 +271,7 @@ void Keyboard::draw(const UiContext& ctx, gfx::DrawList& dl) {
     for (int i = 0; i < keyCount(); ++i) {
         const Rect r = keyRect(ctx, i);
         const bool focused = i == focus_ && !filterRow_;
-        gfx::roundRect(dl, s, r, 8, focused ? t.accent : t.tile);
+        gfx::wiiButton(dl, s, r, 9.0f, focused ? t.accent : t.tile, t.barBorder, focused, t.accent);
         const char c = keyChar(i);
         char single[2] = {c, '\0'};
         const char* label = c == kSpace       ? tr(Str::KeySpace)

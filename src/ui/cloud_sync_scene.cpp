@@ -43,7 +43,7 @@ void CloudSyncScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
     gfx::fillRect(dl, s, Rect{0, 0, ctx.width, ctx.height}, t.overlayDim);
     const float w = ctx.width - 64.0f < kCardMaxW ? ctx.width - 64.0f : kCardMaxW;
     const Rect c{(ctx.width - w) / 2, (ctx.height - kCardH) / 2, w, kCardH};
-    gfx::roundRect(dl, s, c, 16.0f, t.bg);
+    gfx::wiiPanel(dl, s, c, 18.0f, t.bg, t.barBorder);
     const gfx::FontFace& head = ctx.fonts->face(FontSize::Title, FontWeight::Medium);
     const gfx::FontFace& body = ctx.fonts->face(FontSize::Body, FontWeight::Regular);
     const gfx::FontFace& small = ctx.fonts->face(FontSize::Small, FontWeight::Regular);

@@ -92,7 +92,7 @@ void PinScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
     const gfx::AtlasShapes& s = *ctx.shapes;
     const Rect card = cardRect(ctx);
     gfx::fillRect(dl, s, Rect{0, 0, ctx.width, ctx.height}, t.overlayDim);
-    gfx::roundRect(dl, s, card, 16.0f, t.bg);
+    gfx::wiiPanel(dl, s, card, 18.0f, t.bg, t.barBorder);
 
     const gfx::FontFace& head = ctx.fonts->face(FontSize::Title, FontWeight::Medium);
     const Str title = mode_ == PinMode::Verify ? Str::PinEnter : repeat_ ? Str::PinRepeat : Str::PinNew;
@@ -103,7 +103,7 @@ void PinScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
     const float y = card.y + 72;
     for (int i = 0; i < 4; ++i) {
         const Rect box{card.x + (card.w - rowW) / 2 + static_cast<float>(i) * (kBox + kGap), y, kBox, kBox};
-        gfx::roundRect(dl, s, box, 8.0f, i == cursor_ ? t.tileFocus : t.tile);
+        gfx::wiiButton(dl, s, box, 10.0f, i == cursor_ ? t.tileFocus : t.tile, t.barBorder, i == cursor_, t.accent);
         // Nur die Stelle unter dem Cursor zeigt ihre Ziffer; die anderen bleiben verdeckt.
         const char glyph[2] = {i == cursor_ ? digits_[static_cast<std::size_t>(i)] : '*', '\0'};
         const float gw = gfx::measureText(big, glyph);

@@ -149,7 +149,7 @@ void HomebrewScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
     const float textW = card.w - 2.0f * kPad;
 
     gfx::fillRect(dl, *ctx.shapes, Rect{0, 0, ctx.width, ctx.height}, t.overlayDim);
-    gfx::roundRect(dl, *ctx.shapes, card, 16.0f, t.bg);
+    gfx::wiiPanel(dl, *ctx.shapes, card, 18.0f, t.bg, t.barBorder);
 
     const gfx::FontFace& titleFont = ctx.fonts->face(FontSize::Title, FontWeight::Medium);
     const gfx::FontFace& bodyFont = ctx.fonts->face(FontSize::Body, FontWeight::Regular);
@@ -162,12 +162,15 @@ void HomebrewScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
     char countBuf[24];
     std::snprintf(countBuf, sizeof countBuf, "%u", static_cast<unsigned>(apps_.size()));
     const Rect countPill{card.x + card.w - kPad - 56.0f, headerY, 56.0f, 24.0f};
-    gfx::roundRect(dl, *ctx.shapes, countPill, 10.0f, t.tile);
-    gfx::drawTextEllipsis(dl, smallFont, countPill.x + 12.0f, countPill.y + 5.0f + smallFont.ascent,
-                          countPill.w - 24.0f, countBuf, t.textMuted);
+    gfx::roundRect(dl, *ctx.shapes, countPill, 12.0f, t.accentSoft);
+    const float cntW = gfx::measureText(smallFont, countBuf);
+    gfx::drawText(dl, smallFont, countPill.x + (countPill.w - cntW) * 0.5f,
+                  countPill.y + countPill.h * 0.5f + (smallFont.ascent - smallFont.descent) * 0.5f, countBuf,
+                  t.accentSoftText);
 
     // List box.
     const Rect lr = listRect(ctx);
+    gfx::roundRect(dl, *ctx.shapes, Rect{lr.x - 1.0f, lr.y - 1.0f, lr.w + 2.0f, lr.h + 2.0f}, 11.0f, t.barBorder);
     gfx::roundRect(dl, *ctx.shapes, lr, 10.0f, t.tile);
 
     if (apps_.empty()) {
@@ -179,7 +182,7 @@ void HomebrewScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
             const HomebrewApp& app = apps_[static_cast<std::size_t>(i)];
             const Rect row = rowRect(ctx, i);
             const bool focused = (i == selected_);
-            if (focused) gfx::roundRect(dl, *ctx.shapes, row, 6.0f, t.accent);
+            if (focused) gfx::wiiButton(dl, *ctx.shapes, row, row.h * 0.5f, t.accent, t.barBorder, true, t.accent);
             const Color fg = focused ? t.onAccent : t.text;
             const Color sub = focused ? t.onAccent : t.textMuted;
 

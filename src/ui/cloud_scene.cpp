@@ -161,7 +161,7 @@ void CloudScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
     const gfx::AtlasShapes& s = *ctx.shapes;
     gfx::fillRect(dl, s, Rect{0, 0, ctx.width, ctx.height}, t.overlayDim);
     const Rect c = cardRect(ctx);
-    gfx::roundRect(dl, s, c, 16.0f, t.bg);
+    gfx::wiiPanel(dl, s, c, 18.0f, t.bg, t.barBorder);
     const gfx::FontFace& head = ctx.fonts->face(FontSize::Title, FontWeight::Medium);
     const gfx::FontFace& body = ctx.fonts->face(FontSize::Body, FontWeight::Regular);
     const gfx::FontFace& value = ctx.fonts->face(FontSize::Body, FontWeight::Medium);
@@ -174,7 +174,9 @@ void CloudScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
     for (int r = 0; r < kRowCount; ++r) {
         const Rect row = rowRect(ctx, r);
         const bool enabled = rowEnabled(r);
-        if (r == focus_ && enabled) gfx::roundRect(dl, s, Rect{row.x - 4, row.y + 2, row.w + 8, row.h - 4}, 10, t.tileFocus);
+        if (r == focus_ && enabled)
+            gfx::wiiButton(dl, s, Rect{row.x - 4, row.y + 2, row.w + 8, row.h - 4}, (row.h - 4) * 0.5f, t.tileFocus,
+                           t.barBorder, true, t.accent);
         const float base = row.y + row.h / 2 + (body.ascent - body.descent) / 2;
         const Color fg = enabled ? (r == kRowProvider ? t.text : t.accent) : t.textMuted;
         const Str label = r == kRowSyncAll && view_.syncing ? Str::CloudSyncAllCancel : kLabels[r];

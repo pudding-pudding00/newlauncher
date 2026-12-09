@@ -55,11 +55,11 @@ TEST_CASE("detailsDeviceLine: nur bei mehreren Geräten, mit „auch auf“") {
     const std::vector<std::string> one{"sd"}, three{"usb", "usb2", "sd"};
     setLanguage(Lang::De);
     CHECK(detailsDeviceLine(one, 0, {}).empty());
-    CHECK(detailsDeviceLine(three, 1, {}) == "Gerät: USB 2");
+    CHECK(detailsDeviceLine(three, 1, {}) == "Laufwerk: USB 2");
     const std::vector<u8> also{0, 2};
-    CHECK(detailsDeviceLine(three, 1, also) == "Gerät: USB 2 (auch auf: USB 1, SD)");
+    CHECK(detailsDeviceLine(three, 1, also) == "Laufwerk: USB 2 (auch auf: USB 1, SD)");
     setLanguage(Lang::En);
-    CHECK(detailsDeviceLine(three, 0, std::vector<u8>{2}) == "Device: USB 1 (also on: SD)");
+    CHECK(detailsDeviceLine(three, 0, std::vector<u8>{2}) == "Drive: USB 1 (also on: SD)");
     setLanguage(Lang::De);
 }
 
@@ -407,16 +407,16 @@ TEST_CASE("detailsStatsLine: DE/EN, einmal, nie gestartet; Datum je Sprache") {
     char buf[128];
     setLanguage(Lang::De);
     detailsStatsLine(PlayStat{12, 1762128000u}, buf, sizeof buf);  // 2025-11-03
-    CHECK(std::string(buf) == "12-mal gestartet, zuletzt am 03.11.2025");
+    CHECK(std::string(buf) == "12-mal gespielt, zuletzt am 03.11.2025");
     detailsStatsLine(PlayStat{1, 0}, buf, sizeof buf);
-    CHECK(std::string(buf) == "Einmal gestartet");
+    CHECK(std::string(buf) == "Einmal gespielt");
     detailsStatsLine(PlayStat{0, 5}, buf, sizeof buf);
     CHECK(std::string(buf).empty());
     setLanguage(Lang::En);
     detailsStatsLine(PlayStat{12, 1762128000u}, buf, sizeof buf);
-    CHECK(std::string(buf) == "Started 12 times, last on 2025-11-03");
+    CHECK(std::string(buf) == "Played 12 times, last on 2025-11-03");
     detailsStatsLine(PlayStat{1, 1762128000u}, buf, sizeof buf);
-    CHECK(std::string(buf) == "Started once, last on 2025-11-03");
+    CHECK(std::string(buf) == "Played once, last on 2025-11-03");
     detailsInfoLine(Game{Console::N64, "n64/x", "X", 0, 0}, 1762128000u, buf, sizeof buf);
     CHECK(std::string(buf).find("2025-11-03") != std::string::npos);
     setLanguage(Lang::De);
@@ -429,7 +429,7 @@ TEST_CASE("DetailsScene::setStats: mit Starts entfällt das Verlaufsdatum in der
     CHECK(std::string(d.statsText()).empty());
     d.setStats(PlayStat{3, 1762128000u});
     CHECK(std::string(d.infoText()).find("03.11.2025") == std::string::npos);
-    CHECK(std::string(d.statsText()) == "3-mal gestartet, zuletzt am 03.11.2025");
+    CHECK(std::string(d.statsText()) == "3-mal gespielt, zuletzt am 03.11.2025");
     d.setStats(PlayStat{});
     CHECK(std::string(d.infoText()).find("03.11.2025") != std::string::npos);
 }

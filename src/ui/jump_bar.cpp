@@ -115,11 +115,12 @@ void JumpBar::draw(const UiContext& ctx, gfx::DrawList& dl) {
     const Theme& t = *ctx.theme;
     const gfx::AtlasShapes& s = *ctx.shapes;
     const Rect first = cellRect(ctx, 0);
-    gfx::roundRect(dl, s, Rect{kMargin - 6, first.y - 6, ctx.width - 2 * kMargin + 12, kCellH + 12}, 12, t.bar);
+    gfx::wiiPanel(dl, s, Rect{kMargin - 6, first.y - 6, ctx.width - 2 * kMargin + 12, kCellH + 12}, 14.0f, t.bar,
+                  t.barBorder);
     const gfx::FontFace& f = ctx.fonts->face(gfx::FontSize::Body, gfx::FontWeight::Medium);
     if (target_.filterCount() > 0) {
         const Rect r = filterRect(ctx);
-        gfx::roundRect(dl, s, r, 10, filterRow_ ? t.accent : t.bar);
+        gfx::wiiButton(dl, s, r, r.h * 0.5f, filterRow_ ? t.accent : t.bar, t.barBorder, filterRow_, t.accent);
         const std::string label =
             std::string(tr(Str::Filter)) + ":  < " + target_.filterLabel(target_.filterIndex()) + " >";
         const float w = gfx::measureText(f, label.c_str());
@@ -130,13 +131,15 @@ void JumpBar::draw(const UiContext& ctx, gfx::DrawList& dl) {
     const std::string sort = target_.sortLabel();
     if (!sort.empty()) {
         const Rect r = sortRect(ctx);
-        gfx::roundRect(dl, s, r, 10, t.bar);
-        gfx::drawTextEllipsis(dl, f, r.x + 8, r.y + r.h / 2 + (f.ascent - f.descent) / 2, r.w - 16, sort.c_str(), t.text);
+        gfx::wiiButton(dl, s, r, r.h * 0.5f, t.bar, t.barBorder, false, t.accent);
+        gfx::drawTextEllipsis(dl, f, r.x + 12, r.y + r.h / 2 + (f.ascent - f.descent) / 2, r.w - 20, sort.c_str(), t.text);
     }
     for (int i = 0; i < kCellCount; ++i) {
         const Rect r = cellRect(ctx, i);
         const bool focused = i == focus_ && !filterRow_;
-        if (focused) gfx::roundRect(dl, s, Rect{r.x + 1, r.y + 4, r.w - 2, r.h - 8}, 8, t.accent);
+        if (focused)
+            gfx::wiiButton(dl, s, Rect{r.x + 1, r.y + 4, r.w - 2, r.h - 8}, (r.h - 8) * 0.5f, t.accent, t.barBorder,
+                           true, t.accent);
         char letter[2] = {bucketOf(i), '\0'};
         const char* label = i == kSearchCell ? tr(Str::Search) : letter;
         const bool available = i == kSearchCell || target_.hasBucket(bucketOf(i));

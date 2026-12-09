@@ -27,7 +27,7 @@ void TransferScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
     const float textW = w - 40.0f;
 
     gfx::fillRect(dl, *ctx.shapes, gfx::Rect{0, 0, ctx.width, ctx.height}, t.overlayDim);
-    gfx::roundRect(dl, *ctx.shapes, gfx::Rect{x, y, w, h}, 16.0f, t.bg);
+    gfx::wiiPanel(dl, *ctx.shapes, gfx::Rect{x, y, w, h}, 18.0f, t.bg, t.barBorder);
 
     const gfx::FontFace& titleFont = ctx.fonts->face(gfx::FontSize::Title, gfx::FontWeight::Medium);
     const gfx::FontFace& bodyFont = ctx.fonts->face(gfx::FontSize::Body, gfx::FontWeight::Regular);

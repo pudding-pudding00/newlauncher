@@ -73,7 +73,12 @@ void StartupScene::update(const UiContext& ctx, const InputFrame& in, float, Sce
 
 void StartupScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
     const Theme& t = *ctx.theme;
-    gfx::fillRect(dl, *ctx.shapes, Rect{0, 0, ctx.width, ctx.height}, t.bg);
+    const gfx::AtlasShapes& s = *ctx.shapes;
+    gfx::fillRect(dl, s, Rect{0, 0, ctx.width, ctx.height}, t.bg);
+    const Color stripe{t.barBorder.r, t.barBorder.g, t.barBorder.b, 32};
+    for (float y = 4.0f; y < ctx.height; y += 8.0f) {
+        gfx::fillRect(dl, s, Rect{0.0f, y, ctx.width, 2.0f}, stripe);
+    }
     const gfx::FontFace& title = ctx.fonts->face(FontSize::Title, FontWeight::Medium);
     const gfx::FontFace& body = ctx.fonts->face(FontSize::Body, FontWeight::Regular);
     centered(dl, title, ctx.width, ctx.height / 2 - 40, "Rivo", t.text);
@@ -85,7 +90,7 @@ void StartupScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
     for (int i = 0; i < 2; ++i) {
         const Rect r = buttonRect(ctx, i);
         const bool focused = i == focus_;
-        gfx::roundRect(dl, *ctx.shapes, r, kButtonH / 2, focused ? t.accent : t.tile);
+        gfx::wiiButton(dl, s, r, kButtonH / 2, focused ? t.accent : t.tile, t.barBorder, focused, t.accent);
         const float w = gfx::measureText(label, labels[i]);
         gfx::drawTextEllipsis(dl, label, w < r.w - 16 ? r.x + (r.w - w) / 2 : r.x + 8,
                               r.y + r.h / 2 + (label.ascent - label.descent) / 2, r.w - 16, labels[i],

@@ -6,12 +6,12 @@
 using namespace nl;
 
 TEST_CASE("Theme-Tokens laut Spec 3.6") {
-    CHECK(lightTheme().bg == Color::fromHex(0xEEF1F4));
-    CHECK(darkTheme().bg == Color::fromHex(0x121821));
-    CHECK(lightTheme().accent == Color::fromHex(0x34BEED));
-    CHECK(darkTheme().onAccent == Color::fromHex(0x0A1F2A));
-    CHECK(lightTheme().overlayDim == Color::fromHex(0x000000, 0x73));
-    CHECK(darkTheme().overlayDim == Color::fromHex(0x000000, 0x99));
+    CHECK(lightTheme().bg == Color::fromHex(0xE8EEF5));
+    CHECK(darkTheme().bg == Color::fromHex(0x0E1621));
+    CHECK(lightTheme().accent == Color::fromHex(0x20B4EC));
+    CHECK(darkTheme().onAccent == Color::fromHex(0x071B26));
+    CHECK(lightTheme().overlayDim == Color::fromHex(0x0B1522, 0x80));
+    CHECK(darkTheme().overlayDim == Color::fromHex(0x040A12, 0xA6));
 }
 
 TEST_CASE("isDarkAt") {
@@ -70,8 +70,8 @@ double contrast(Color a, Color b) {
 }  // namespace
 
 TEST_CASE("danger: Spec-Werte und Kontrast >= 3 zur Leiste") {
-    CHECK(lightTheme().danger == Color::fromHex(0xD93025));
-    CHECK(darkTheme().danger == Color::fromHex(0xF28B82));
+    CHECK(lightTheme().danger == Color::fromHex(0xD62828));
+    CHECK(darkTheme().danger == Color::fromHex(0xF28482));
     CHECK(contrast(lightTheme().danger, lightTheme().bar) >= 3.0);
     CHECK(contrast(darkTheme().danger, darkTheme().bar) >= 3.0);
     CHECK(lerp(lightTheme(), darkTheme(), 1.0f).danger == darkTheme().danger);

@@ -84,7 +84,7 @@ TEST_CASE_FIXTURE(Fixture, "Getrennt: Fehlercode, Fehlschläge und Tipps") {
     CHECK(anyLineContains(s, "-116"));
     CHECK(anyLineContains(s, "3"));
     CHECK(anyLineContains(s, "WPA2"));
-    CHECK(anyLineContains(s, "2,4 GHz"));
+    CHECK(anyLineContains(s, "2,4-GHz"));
     CHECK_FALSE(anyLineContains(s, "Verbunden seit"));
 }
 

@@ -87,7 +87,7 @@ TEST_CASE_FIXTURE(Fixture, "Ergebnis des Speicherns erscheint als Status; onEnte
     setLanguage(Lang::De);
     CHECK(s.status().empty());
     s.setSaveResult("sd:/rivo/sysinfo.txt", true);
-    CHECK(s.status() == "Gespeichert: sd:/rivo/sysinfo.txt");
+    CHECK(s.status() == "Gespeichert unter: sd:/rivo/sysinfo.txt");
     s.setSaveResult("sd:/rivo/sysinfo.txt", false);
     CHECK(s.status() == "Speichern fehlgeschlagen");
     s.onEnter();

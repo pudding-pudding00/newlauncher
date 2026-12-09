@@ -44,7 +44,7 @@ TEST_CASE("launchErrorText: EmuInvalid → tr(Str::EmuInvalid), ArgsTooLong → 
 
 TEST_CASE("launchErrorText: Unsupported → Konsolenname im Text") {
     const Texts t = render(LaunchFailure::Unsupported, "Nintendo 64");
-    CHECK(std::string(t.text) == "Starten für Nintendo 64 folgt in einer späteren Version.");
+    CHECK(std::string(t.text) == "Spiele für Nintendo 64 werden in einer späteren Version unterstützt.");
 }
 
 TEST_CASE("Text länger als Puffer wird mit … gekürzt, nie überlaufen") {
@@ -88,7 +88,7 @@ TEST_CASE("launchErrorText: Nintendont-Fehler in DE und EN") {
     }
     setLanguage(Lang::De);
     CHECK(std::string(render(LaunchFailure::NinTooOld, "6.480").text) ==
-          "Nintendont zu alt.\nGefunden 6.480, nötig 6.493 oder neuer.\nAktualisieren: Einstellungen → Emulatoren");
+          "Nintendont ist veraltet (6.480).\nBenötigt wird 6.493 oder neuer.\nAktualisierbar unter Einstellungen → Emulatoren.");
     // Spec §5.4: Preflight verweist auf die Aktualisierung
     CHECK(std::string(render(LaunchFailure::NinMissing, "sd:/apps/nintendont/boot.dol").text).find("Einstellungen → Emulatoren") !=
           std::string::npos);
@@ -99,17 +99,17 @@ TEST_CASE("launchErrorText: Wii-Fehler in DE und EN") {
     const Lang saved = language();
     setLanguage(Lang::De);
     CHECK(std::string(render(LaunchFailure::WiiFsUnsupported, "NTFS").text) ==
-          "Dateisystem nicht unterstützt.\nWii-Spiele brauchen FAT32 mit 512-Byte-Sektoren (NTFS).");
+          "Dateisystem nicht unterstützt.\nWii-Spiele benötigen FAT32 mit 512-Byte-Sektoren (NTFS).");
     CHECK(std::string(render(LaunchFailure::CiosMissing, "222").text) ==
           "cIOS fehlt.\nFür dieses Spiel wird ein cIOS in Slot 222 benötigt (d2x empfohlen).");
     CHECK(std::string(render(LaunchFailure::WiiFileBroken, "usb:/wbfs/a.wbfs").text) ==
           "Spieldatei fehlerhaft.\nusb:/wbfs/a.wbfs ist beschädigt oder zu stark fragmentiert.");
     setLanguage(Lang::En);
     CHECK(std::string(render(LaunchFailure::WiiFsUnsupported, "NTFS").text) ==
-          "File system not supported.\nWii games need FAT32 with 512-byte sectors (NTFS).");
+          "Unsupported file system.\nWii games require FAT32 with 512-byte sectors (NTFS).");
     CHECK(std::string(render(LaunchFailure::CiosMissing, "249").text) ==
-          "cIOS missing.\nThis game needs a cIOS in slot 249 (d2x recommended).");
-    CHECK(std::string(render(LaunchFailure::WiiFileBroken, "a.wbfs").text) == "Game file damaged.\na.wbfs is damaged or too fragmented.");
+          "cIOS missing.\nThis game requires a cIOS in slot 249 (d2x recommended).");
+    CHECK(std::string(render(LaunchFailure::WiiFileBroken, "a.wbfs").text) == "Game file damaged.\na.wbfs is corrupted or too fragmented.");
     setLanguage(saved);
 }
 
@@ -117,7 +117,7 @@ TEST_CASE("launchErrorText: FileNotContiguousReadable bittet ums Umkopieren (DE/
     const Lang saved = language();
     setLanguage(Lang::De);
     CHECK(std::string(render(LaunchFailure::FileNotContiguousReadable, "usb2:/wii/a.iso").text) ==
-          "Datei nicht direkt lesbar.\nDatei ist komprimiert oder lückenhaft – bitte unkomprimiert kopieren (usb2:/wii/a.iso).");
+          "Datei nicht direkt lesbar.\nDie Datei ist komprimiert oder lückenhaft – bitte unkomprimiert neu kopieren (usb2:/wii/a.iso).");
     setLanguage(Lang::En);
     CHECK(std::string(render(LaunchFailure::FileNotContiguousReadable, "usb2:/wii/a.iso").text) ==
           "File not directly readable.\nThe file is compressed or sparse – please copy it uncompressed (usb2:/wii/a.iso).");
@@ -128,10 +128,10 @@ TEST_CASE("launchErrorText: CheatsTooLarge nennt die Größe in Bytes (DE/EN)") 
     const Lang saved = language();
     setLanguage(Lang::De);
     CHECK(std::string(render(LaunchFailure::CheatsTooLarge, "4000").text) ==
-          "Zu viele Cheats.\nDie gewählten Codes belegen 4000 Bytes, zu viel für die Codeliste. Bitte weniger Codes wählen.");
+          "Zu viele Cheats aktiviert.\nDie gewählten Codes belegen 4000 Bytes – bitte wähle weniger Codes aus.");
     setLanguage(Lang::En);
     CHECK(std::string(render(LaunchFailure::CheatsTooLarge, "4000").text) ==
-          "Too many cheats.\nThe selected codes take 4000 bytes, too much for the code list. Please select fewer codes.");
+          "Too many cheats enabled.\nThe selected codes take 4000 bytes – please select fewer codes.");
     setLanguage(saved);
 }
 
@@ -143,13 +143,13 @@ TEST_CASE("launchWarningText: GC-Ports fehlen, Hinweis vor dem Start in DE und E
     launchWarningText({LaunchWarning::MemcardRealNoPorts}, title, sizeof title, text, sizeof text);
     CHECK(std::string(title) == "Hinweis");
     CHECK(std::string(text).find("Speicherkarte") != std::string::npos);
-    CHECK(std::string(text).find("A erneut") != std::string::npos);
+    CHECK(std::string(text).find("erneut A") != std::string::npos);
     launchWarningText({LaunchWarning::MemcardRealNoPorts, LaunchWarning::NativeSiNoPorts}, title, sizeof title, text,
                       sizeof text);
     CHECK(std::string(text).find("Controller") != std::string::npos);
     setLanguage(Lang::En);
     launchWarningText({LaunchWarning::NativeSiNoPorts}, title, sizeof title, text, sizeof text);
-    CHECK(std::string(title) == "Note");
+    CHECK(std::string(title) == "Notice");
     CHECK(std::string(text).find("Press A again") != std::string::npos);
     setLanguage(saved);
 }
@@ -160,14 +160,14 @@ TEST_CASE("M16: NintendontNeedsFat und Hinweis EmulatorFs mit Emulatorname (DE/E
     char text[320];
     setLanguage(Lang::De);
     CHECK(std::string(render(LaunchFailure::NintendontNeedsFat, "USB 2").text) ==
-          "Nintendont braucht FAT32.\nGameCube-Spiele auf eine FAT32-Partition kopieren (USB 2).");
+          "Nintendont benötigt FAT32.\nBitte kopiere GameCube-Spiele auf eine FAT32-Partition (USB 2).");
     launchWarningText({LaunchWarning::EmulatorFs}, title, sizeof title, text, sizeof text, "Snes9x GX");
-    CHECK(std::string(text).find("Snes9x GX liest dieses Dateisystem eventuell nicht.") == 0);
+    CHECK(std::string(text).find("Snes9x GX unterstützt dieses Dateisystem möglicherweise nicht.") == 0);
     setLanguage(Lang::En);
     CHECK(std::string(render(LaunchFailure::NintendontNeedsFat, "USB 1").text) ==
-          "Nintendont needs FAT32.\nCopy GameCube games to a FAT32 partition (USB 1).");
+          "Nintendont requires FAT32.\nPlease copy GameCube games to a FAT32 partition (USB 1).");
     launchWarningText({LaunchWarning::EmulatorFs}, title, sizeof title, text, sizeof text, "Snes9x GX");
-    CHECK(std::string(text).find("Snes9x GX may not read this file system.") == 0);
+    CHECK(std::string(text).find("Snes9x GX may not support this file system.") == 0);
     setLanguage(saved);
 }
 
@@ -175,10 +175,10 @@ TEST_CASE("M19: DiscChanged und DiscUnreadable in DE und EN") {
     const Lang saved = language();
     setLanguage(Lang::De);
     CHECK(std::string(render(LaunchFailure::DiscChanged, "RSBP01").text).find("RSBP01") != std::string::npos);
-    CHECK(std::string(render(LaunchFailure::DiscUnreadable, "RMCP01").text).find("nicht lesbar") != std::string::npos);
+    CHECK(std::string(render(LaunchFailure::DiscUnreadable, "RMCP01").text).find("nicht gelesen") != std::string::npos);
     setLanguage(Lang::En);
     CHECK(std::string(render(LaunchFailure::DiscChanged, "RSBP01").text).find("RSBP01") != std::string::npos);
-    CHECK(std::string(render(LaunchFailure::DiscUnreadable, "RMCP01").text).find("not readable") != std::string::npos);
+    CHECK(std::string(render(LaunchFailure::DiscUnreadable, "RMCP01").text).find("Unable to read") != std::string::npos);
     setLanguage(saved);
 }
 

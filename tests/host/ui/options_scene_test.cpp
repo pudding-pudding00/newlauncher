@@ -61,7 +61,7 @@ TEST_CASE_FIXTURE(Fixture, "Optionen: geerbter Wert zeigt Standard (…), Befehl
     CHECK(s.valueText(rowOf("hook")) == "Standard (VBI)");
     setLanguage(Lang::En);
     CHECK(s.valueText(rowOf("video")) == "Default (PAL 60)");
-    CHECK(s.labelText(rowOf("hook")) == "Cheat hook");
+    CHECK(s.labelText(rowOf("hook")) == "Cheat Hook");
     CHECK(std::string(appCommandName(AppCommand::OpenOptions)) == "open_options");
     CHECK(std::string(appCommandName(AppCommand::SaveOptions)) == "save_options");
 }

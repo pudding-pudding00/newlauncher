@@ -3,6 +3,7 @@
 #include <cstdio>
 
 #include "gfx/text.hpp"
+#include "ui/icons.hpp"
 #include "ui/layout.hpp"
 #include "ui/strings.hpp"
 
@@ -28,37 +29,12 @@ bool contains(Rect r, float x, float y) { return x >= r.x && x < r.x + r.w && y 
 
 void drawTileIcon(gfx::DrawList& dl, const gfx::AtlasShapes& s, int index, float cx, float cy, Color fg, Color bg) {
     switch (index) {
-        case 0:  // Homebrew Channel: wave + rising bubbles
-            gfx::roundRect(dl, s, Rect{cx - 12, cy + 4, 24, 6}, 3, fg);
-            gfx::circle(dl, s, cx - 6, cy - 2, 4.5f, fg);
-            gfx::circle(dl, s, cx + 5, cy - 5, 3.5f, fg);
-            gfx::circle(dl, s, cx + 1, cy - 11, 2.2f, fg);
-            break;
-        case 1:  // Wii Menu: 2x2 channel grid
-            gfx::roundRect(dl, s, Rect{cx - 11, cy - 9, 9.5f, 7.5f}, 2.5f, fg);
-            gfx::roundRect(dl, s, Rect{cx + 1.5f, cy - 9, 9.5f, 7.5f}, 2.5f, fg);
-            gfx::roundRect(dl, s, Rect{cx - 11, cy + 1.5f, 9.5f, 7.5f}, 2.5f, fg);
-            gfx::roundRect(dl, s, Rect{cx + 1.5f, cy + 1.5f, 9.5f, 7.5f}, 2.5f, fg);
-            break;
-        case 2:  // Settings: gear
-            gfx::fillRect(dl, s, Rect{cx - 2.5f, cy - 12, 5, 24}, fg);
-            gfx::fillRect(dl, s, Rect{cx - 12, cy - 2.5f, 24, 5}, fg);
-            gfx::circle(dl, s, cx, cy, 9, fg);
-            gfx::circle(dl, s, cx, cy, 4, bg);
-            break;
-        case 3:  // Power: classic power ring + top stem
-            gfx::circle(dl, s, cx, cy + 1, 10, fg);
-            gfx::circle(dl, s, cx, cy + 1, 6.5f, bg);
-            gfx::fillRect(dl, s, Rect{cx - 4, cy - 11, 8, 8}, bg);
-            gfx::roundRect(dl, s, Rect{cx - 2, cy - 11, 4, 12}, 2, fg);
-            break;
-        case 4:  // Read Disc: optical disc with center ring
-            gfx::circle(dl, s, cx, cy, 11.5f, fg);
-            gfx::circle(dl, s, cx, cy, 4.5f, bg);
-            gfx::circle(dl, s, cx, cy, 2.0f, fg);
-            break;
-        default:
-            break;
+        case 0: drawIconHomebrew(dl, s, cx, cy, fg, bg); break;
+        case 1: drawIconWiiMenu(dl, s, cx, cy, fg, bg); break;
+        case 2: drawIconGear(dl, s, cx, cy, fg, bg); break;
+        case 3: drawIconPower(dl, s, cx, cy, fg, bg); break;
+        case 4: drawIconDisc(dl, s, cx, cy, fg, bg); break;
+        default: break;
     }
 }
 }  // namespace

@@ -463,7 +463,7 @@ TEST_CASE_FIXTURE(Fixture, "Zeile Cover automatisch: Ein/Aus, Änderung macht di
     for (Lang lang : {Lang::De, Lang::En}) {
         setLanguage(lang);
         CHECK(std::string(tr(Str::CoverAuto)) ==
-              (lang == Lang::De ? "Cover automatisch laden" : "Download covers automatically"));
+              (lang == Lang::De ? "Cover automatisch laden" : "Auto-Download Covers"));
     }
 }
 
@@ -475,6 +475,6 @@ TEST_CASE_FIXTURE(Fixture, "Zeile Banner: Ein/Aus, Änderung macht dirty (M18)")
     CHECK(closeSettings().command == AppCommand::SaveSettings);  // geändert → speichern
     for (Lang lang : {Lang::De, Lang::En}) {
         setLanguage(lang);
-        CHECK(std::string(tr(Str::Banners)) == (lang == Lang::De ? "Banner" : "Banners"));
+        CHECK(std::string(tr(Str::Banners)) == (lang == Lang::De ? "Spielbanner" : "Game Banners"));
     }
 }

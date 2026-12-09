@@ -203,11 +203,19 @@ patchvi:
 	lis	r4, 0x8000
 	ori	r4, r4, 0x0003
 	lbz	r5, 0(r4)
-	cmpwi	r5, 0x45	# USA
-	beq	patchusa
-	cmpwi	r5, 0x4A
-	beq	patchjap2	# JAP
-	b	exitvi
+	cmpwi	r5, 0x4A	# JAP ('J')
+	beq	patchjap2
+	cmpwi	r5, 0x50	# PAL ('P')
+	beq	exitvi
+	cmpwi	r5, 0x44	# PAL ('D')
+	beq	exitvi
+	cmpwi	r5, 0x46	# PAL ('F')
+	beq	exitvi
+	cmpwi	r5, 0x58	# PAL ('X')
+	beq	exitvi
+	cmpwi	r5, 0x59	# PAL ('Y')
+	beq	exitvi
+	b	patchusa	# USA ('E') and custom NTSC VC inject IDs
 patchjap2:
 	lis     r4, 0x3800	
 	ori     r4, r4, 0x0001

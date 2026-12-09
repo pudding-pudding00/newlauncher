@@ -41,6 +41,8 @@ jobs:
         run: |
           command -v python3 || (apt-get update && apt-get install -y --no-install-recommends python3)
           python3 tools/check_licenses.py build/wii
+      - name: Check game_booter.dol layout and codehandler
+        run: python3 -m unittest -v tools/tests/test_booter_dol.py
       - uses: actions/upload-artifact@v7
         with:
           name: rivo-dol-tls-${{ matrix.nl_tls }}

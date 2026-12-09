@@ -25,9 +25,9 @@ struct TplSpec {
     TexFmt fmt;
     u16 w, h;
     std::function<Rgba(int, int)> pixel;      // direkte Formate
-    std::function<u16(int, int)> index;       // C4/C8/C14X2
+    std::function<u16(int, int)> index = {};  // C4/C8/C14X2
     TexFmt palFmt = TexFmt::RGB5A3;
-    std::vector<u16> palette;                 // schon im Palettenformat
+    std::vector<u16> palette = {};            // schon im Palettenformat
 };
 
 namespace detail {

@@ -18,7 +18,7 @@ struct FstSpec {
     std::string name;
     std::vector<u8> data;
     bool dir = false;
-    std::vector<FstSpec> children;
+    std::vector<FstSpec> children = {};
 };
 
 namespace detail {

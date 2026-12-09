@@ -218,7 +218,7 @@ def start_cover_server(root: Path, ssl_context: ssl.SSLContext | None = None
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
     if ssl_context is not None:
         server.socket = ssl_context.wrap_socket(server.socket, server_side=True)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+    threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
     return server, server.server_address[1]
 
 

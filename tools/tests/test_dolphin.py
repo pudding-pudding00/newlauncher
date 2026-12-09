@@ -46,6 +46,9 @@ class DolphinToolsTest(unittest.TestCase):
         self.log = self.tmp / "dolphin.log"
         self.dol = self.tmp / "rivo.dol"
         self.dol.write_bytes(b"\0" * 16)
+        settle = mock.patch("dolphin_smoke.SD_SETTLE_SECONDS", 0.0)
+        settle.start()
+        self.addCleanup(settle.stop)
 
     def tearDown(self):
         self._tmp.cleanup()
@@ -381,11 +384,10 @@ class DolphinToolsTest(unittest.TestCase):
 
     def _theme_run(self, logged: str) -> int:
         self._fake_dolphin(
-            "import pathlib, time\n"
+            "import pathlib\n"
             "log = pathlib.Path(__file__).parent / 'Logs' / 'dolphin.log'\n"
             "log.parent.mkdir(parents=True, exist_ok=True)\n"
-            f"log.write_text({logged!r})\n"
-            "time.sleep(60)\n")
+            f"log.write_text({logged!r})\n")
         return smoke_main(["--dolphin", sys.executable, "--dol", str(self.dol), "--user-dir", str(self.user),
                            "--timeout", "5", "--theme-pack", "smoke", "--marker", "NL_THEME smoke"])
 
@@ -562,11 +564,10 @@ class DolphinToolsTest(unittest.TestCase):
 
     def test_smoke_accepts_multiple_markers(self):
         self._fake_dolphin(
-            "import pathlib, time\n"
+            "import pathlib\n"
             "log = pathlib.Path(__file__).parent / 'Logs' / 'dolphin.log'\n"
             "log.parent.mkdir(parents=True, exist_ok=True)\n"
-            "log.write_text('OSREPORT: NL_READY\\n')\n"
-            "time.sleep(60)\n")
+            "log.write_text('OSREPORT: NL_READY\\n')\n")
         self.assertEqual(smoke_main(["--dolphin", sys.executable, "--dol", str(self.dol),
                                      "--user-dir", str(self.user), "--timeout", "2",
                                      "--marker", "NL_READY", "--marker", "NL_SELFTEST_OK"]), 1)
@@ -574,11 +575,10 @@ class DolphinToolsTest(unittest.TestCase):
     # --- M26: --save-fixture/--save-step legen eine Test-Einheit an und räumen sie wieder weg ---
     def _save_run(self, *extra: str) -> int:
         self._fake_dolphin(
-            "import pathlib, time\n"
+            "import pathlib\n"
             "log = pathlib.Path(__file__).parent / 'Logs' / 'dolphin.log'\n"
             "log.parent.mkdir(parents=True, exist_ok=True)\n"
-            "log.write_text('OSREPORT: NL_READY\\n')\n"
-            "time.sleep(60)\n")
+            "log.write_text('OSREPORT: NL_READY\\n')\n")
         return smoke_main(["--dolphin", sys.executable, "--dol", str(self.dol), "--user-dir", str(self.user),
                            "--timeout", "2", *extra])
 
@@ -705,11 +705,10 @@ class DolphinToolsTest(unittest.TestCase):
         image.parent.mkdir(parents=True, exist_ok=True)
         build_image(image, fat16=fat16)
         self._fake_dolphin(
-            "import pathlib, time\n"
+            "import pathlib\n"
             "log = pathlib.Path(__file__).parent / 'Logs' / 'dolphin.log'\n"
             "log.parent.mkdir(parents=True, exist_ok=True)\n"
-            f"log.write_text('OSREPORT: NL_READY\\nOSREPORT: {logged}\\n')\n"
-            "time.sleep(60)\n")
+            f"log.write_text('OSREPORT: NL_READY\\nOSREPORT: {logged}\\n')\n")
         return smoke_main(["--dolphin", sys.executable, "--dol", str(self.dol), "--user-dir", str(self.user),
                            "--timeout", "5", "--expect-frag", self.FRAG_REL])
 
@@ -740,13 +739,12 @@ class DolphinToolsTest(unittest.TestCase):
 
         body = ['OSREPORT: NL_READY', '<argv>'] + logged
         self._fake_dolphin(
-            "import pathlib, sys, time\n"
+            "import pathlib, sys\n"
             f"lines = {body!r}\n"
             "lines[1] = ' '.join(sys.argv)\n"
             "log = pathlib.Path(__file__).parent / 'Logs' / 'dolphin.log'\n"
             "log.parent.mkdir(parents=True, exist_ok=True)\n"
-            "log.write_text(''.join(x + chr(10) for x in lines))\n"
-            "time.sleep(60)\n")
+            "log.write_text(''.join(x + chr(10) for x in lines))\n")
         with mock.patch("dolphin_smoke.make_image", side_effect=fake_make_image):
             rc = smoke_main(["--dolphin", sys.executable, "--dol", str(self.dol), "--user-dir", str(self.user),
                              "--timeout", "5", "--sd-disk", layout] + (extra or []))
@@ -869,11 +867,10 @@ class DolphinToolsTest(unittest.TestCase):
 
     def test_smoke_succeeds_when_marker_appears(self):
         self._fake_dolphin(
-            "import pathlib, time\n"
+            "import pathlib\n"
             "log = pathlib.Path(__file__).parent / 'Logs' / 'dolphin.log'\n"
             "log.parent.mkdir(parents=True, exist_ok=True)\n"
-            "log.write_text('OSREPORT: NL_READY\\n')\n"
-            "time.sleep(60)\n")
+            "log.write_text('OSREPORT: NL_READY\\n')\n")
         self.assertEqual(self._run_smoke("10"), 0)
 
     def test_smoke_times_out_and_terminates_hanging_dolphin(self):
@@ -882,7 +879,7 @@ class DolphinToolsTest(unittest.TestCase):
             "(pathlib.Path(__file__).parent / 'pid').write_text(str(os.getpid()))\n"
             "time.sleep(60)\n")
         t = time.monotonic()
-        self.assertEqual(self._run_smoke("1"), 1)
+        self.assertEqual(self._run_smoke("0.3"), 1)
         self.assertLess(time.monotonic() - t, 10)
         pid = int((self.user / "pid").read_text())
         self.assertFalse(process_alive(pid))

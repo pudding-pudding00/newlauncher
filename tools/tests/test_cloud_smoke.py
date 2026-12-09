@@ -242,7 +242,7 @@ class CloudSmokeTest(unittest.TestCase):
                     self._reply(200, "ok")
 
         pairing = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Pairing)
-        threading.Thread(target=pairing.serve_forever, daemon=True).start()
+        threading.Thread(target=pairing.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
         log = self.user / "dolphin.log"
         log.write_text("NL_PAIR listen 4301\n", encoding="utf-8")
         try:

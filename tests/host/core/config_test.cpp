@@ -106,7 +106,7 @@ TEST_CASE("configFromIni: [debug] sysinfo_save (M13)") {
     CHECK_FALSE(nl::configFromIni(nl::IniDoc::parse("[debug]\nsysinfo_save = 7\n")).debugSysinfoSave);
 }
 
-TEST_CASE("formatClock") {
+TEST_CASE("config: formatClock") {
     CHECK(formatClock(0) == "00:00");
     CHECK(formatClock(1140) == "19:00");
     CHECK(formatClock(1410) == "23:30");

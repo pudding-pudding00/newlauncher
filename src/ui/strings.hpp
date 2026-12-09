@@ -106,9 +106,9 @@
     X(Ok, "OK", "OK") \
     X(NoN64Path, "Kein N64-Starter verfügbar.\nOrdne ein VC-Inject zu oder kopiere Not64/Wii64 auf die SD-Karte.", \
       "No N64 launcher available.\nMap a VC inject or copy Not64/Wii64 to your SD card.") \
-    X(Method, "Startmethode: %s", "Launch method: %s") \
-    X(MethodAuto, "Automatisch (→ %s)", "Automatic (→ %s)") \
-    X(MethodAutoNone, "Automatisch (nicht verfügbar)", "Automatic (unavailable)") \
+    X(Method, "Start: %s", "Launch: %s") \
+    X(MethodAuto, "Auto → %s", "Auto → %s") \
+    X(MethodAutoNone, "Auto (—)", "Auto (—)") \
     X(WhyNotMapped, "nicht zugeordnet", "not mapped") \
     X(WhyNotInstalled, "Kanal nicht installiert", "channel not installed") \
     X(WhyDolMissing, "DOL fehlt", "DOL missing") \

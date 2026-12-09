@@ -244,6 +244,18 @@ TEST_CASE("Hinweiszeile nennt Gründe") {
     CHECK(std::string(buf).empty());
 }
 
+TEST_CASE("N64 auto launch method label stays compact in DE and EN") {
+    char value[80], full[128];
+    for (Lang lang : {Lang::De, Lang::En}) {
+        setLanguage(lang);
+        std::snprintf(value, sizeof value, tr(Str::MethodAuto), n64MethodLabel(N64Method::Vc));
+        std::snprintf(full, sizeof full, tr(Str::Method), value);
+        CHECK(std::string(full).find("VC-Inject") != std::string::npos);
+        CHECK(std::strlen(full) <= 28);
+    }
+    setLanguage(Lang::De);
+}
+
 TEST_CASE_FIXTURE(Fixture, "Details: großes Cover aus dem Provider, angefordert mit Visible") {
     DetailsScene d;
     test::FakeCovers covers;

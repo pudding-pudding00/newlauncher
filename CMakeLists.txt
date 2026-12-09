@@ -421,6 +421,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "NintendoWii")
         src/platform/storage.cpp
         src/platform/std_fs.cpp
         src/platform/scan_worker.cpp
+        src/platform/boot_tasks_worker.cpp
         src/platform/png_decode.cpp
         src/platform/theme_loader.cpp
         src/platform/cover_worker.cpp

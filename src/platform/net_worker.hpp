@@ -3,6 +3,8 @@
 // PNG atomar nach covers_src/<stamm>.png. Fortschritt per volatile Zähler, Rest Mutex-geschützt.
 // log::line ist nicht threadsicher: der Thread sammelt seine Marker, der Haupt-Thread loggt sie (takeLogLines).
 
+#include <cstddef>
+#include <functional>
 #include <optional>
 #include <string>
 #include <vector>
@@ -17,6 +19,8 @@ namespace nl::platform {
 
 class NetWorker {
 public:
+    using JobCollector = std::function<std::vector<CoverJob>(std::size_t& skippedOut)>;
+
     explicit NetWorker(NetService& service);
     ~NetWorker();
     NetWorker(const NetWorker&) = delete;
@@ -25,6 +29,8 @@ public:
     // false, wenn schon ein Lauf aktiv ist oder der NetService den Auftrag nicht annimmt.
     bool start(FileSystem& fs, std::vector<CoverJob> jobs, std::vector<std::string> regions,
                std::string baseUrl);
+    bool startDeferred(FileSystem& fs, JobCollector collector, std::vector<std::string> regions,
+                       std::string baseUrl);
     u32 done() const { return done_; }
     u32 total() const { return total_; }
     bool running() const { return running_; }
@@ -50,6 +56,7 @@ private:
     FileSystem* fs_ = nullptr;
     std::string base_;
     std::vector<CoverJob> jobs_;
+    JobCollector collector_;
     std::vector<std::string> regions_;
     volatile u32 done_ = 0, total_ = 0;
     volatile bool running_ = false;

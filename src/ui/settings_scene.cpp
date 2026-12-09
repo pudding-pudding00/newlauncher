@@ -6,6 +6,7 @@
 #include <string>
 
 #include "gfx/text.hpp"
+#include "ui/icons.hpp"
 #include "ui/strings.hpp"
 
 namespace nl::ui {
@@ -31,17 +32,16 @@ const Str kLabels[SettingsScene::kCount] = {
 struct CategoryMeta {
     Str title;
     Str subtitle;
-    const char* badge;
     Color accent;
 };
 
 constexpr CategoryMeta kCatMeta[SettingsScene::kCategoryCount] = {
-    {Str::SetCatAppearance, Str::SetCatAppearanceSub, "UI", Color{42, 162, 232, 255}},
-    {Str::SetCatLibrary, Str::SetCatLibrarySub, "LIB", Color{58, 178, 126, 255}},
-    {Str::SetCatGames, Str::SetCatGamesSub, "EMU", Color{140, 108, 235, 255}},
-    {Str::SetCatSaves, Str::SetCatSavesSub, "SAV", Color{234, 152, 48, 255}},
-    {Str::SetCatNetwork, Str::SetCatNetworkSub, "NET", Color{46, 178, 198, 255}},
-    {Str::SetCatSystem, Str::SetCatSystemSub, "SYS", Color{216, 92, 104, 255}},
+    {Str::SetCatAppearance, Str::SetCatAppearanceSub, Color{36, 168, 236, 255}},
+    {Str::SetCatLibrary, Str::SetCatLibrarySub, Color{48, 178, 124, 255}},
+    {Str::SetCatGames, Str::SetCatGamesSub, Color{134, 102, 235, 255}},
+    {Str::SetCatSaves, Str::SetCatSavesSub, Color{234, 148, 42, 255}},
+    {Str::SetCatNetwork, Str::SetCatNetworkSub, Color{34, 178, 198, 255}},
+    {Str::SetCatSystem, Str::SetCatSystemSub, Color{216, 86, 98, 255}},
 };
 
 bool contains(Rect r, float x, float y) { return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h; }
@@ -420,7 +420,6 @@ void SettingsScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
     const gfx::FontFace& label = ctx.fonts->face(FontSize::Body, FontWeight::Regular);
     const gfx::FontFace& value = ctx.fonts->face(FontSize::Body, FontWeight::Medium);
     const gfx::FontFace& small = ctx.fonts->face(FontSize::Small, FontWeight::Regular);
-    const gfx::FontFace& smallMed = ctx.fonts->face(FontSize::Small, FontWeight::Medium);
 
     // --- Mode 1: Category Tile Hub ---
     if (!activeCategory_) {
@@ -436,30 +435,29 @@ void SettingsScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
 
             gfx::wiiButton(dl, s, r, 14.0f, focused ? t.tileFocus : t.tile, t.barBorder, focused, t.accent);
 
-            // Colored category badge pill top-left
-            const Rect badge{r.x + 12.0f, r.y + 12.0f, 38.0f, 22.0f};
-            gfx::roundRect(dl, s, badge, 11.0f, m.accent);
-            const float bw = gfx::measureText(smallMed, m.badge);
-            gfx::drawText(dl, smallMed, badge.x + (badge.w - bw) / 2.0f,
-                          badge.y + badge.h / 2.0f + (smallMed.ascent - smallMed.descent) / 2.0f, m.badge,
-                          Color{255, 255, 255, 255});
+            // Glossy colored Wii orb with procedural category icon top-left
+            const float orbCx = r.x + 26.0f, orbCy = r.y + 24.0f;
+            gfx::wiiCircleButton(dl, s, orbCx, orbCy, 15.0f, m.accent, t.barBorder, false, m.accent);
+            drawIconSettingsCategory(dl, s, i, orbCx, orbCy, Color{255, 255, 255, 255}, m.accent);
 
-            // Item count top-right
+            // Item count pill top-right
             char cntBuf[12];
             std::snprintf(cntBuf, sizeof cntBuf, "%d", count);
             const float cw = gfx::measureText(small, cntBuf);
-            gfx::drawText(dl, small, r.x + r.w - 12.0f - cw, badge.y + badge.h / 2.0f + (small.ascent - small.descent) / 2.0f,
-                          cntBuf, t.textMuted);
+            const Rect cntPill{r.x + r.w - 12.0f - (cw + 12.0f), orbCy - 9.0f, cw + 12.0f, 18.0f};
+            gfx::roundRect(dl, s, cntPill, 9.0f, focused ? t.accentSoft : t.bg);
+            gfx::drawText(dl, small, cntPill.x + 6.0f, cntPill.y + cntPill.h / 2.0f + (small.ascent - small.descent) / 2.0f,
+                          cntBuf, focused ? t.accentSoftText : t.textMuted);
 
             // Category title
-            const float titleY = r.y + 44.0f + value.ascent;
+            const float titleY = r.y + 47.0f + value.ascent;
             gfx::drawTextEllipsis(dl, value, r.x + 12.0f, titleY, r.w - 24.0f, tr(m.title), t.text);
 
             // Subtitle (up to 2 lines)
             const std::string_view sub = tr(m.subtitle);
             gfx::Line lines[2];
             const int nLines = gfx::wrapText(small, sub, r.w - 24.0f, std::span<gfx::Line>(lines, 2));
-            float subY = titleY + value.descent + 6.0f + small.ascent;
+            float subY = titleY + value.descent + 5.0f + small.ascent;
             for (int li = 0; li < nLines; ++li) {
                 gfx::drawTextEllipsis(dl, small, r.x + 12.0f, subY, r.w - 24.0f,
                                       sub.substr(lines[li].start, lines[li].length), t.text2);
@@ -479,12 +477,10 @@ void SettingsScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
     const auto rows = categoryRows(*activeCategory_);
     const int rowCount = static_cast<int>(rows.size());
 
-    // Back pill button
+    // Back pill button with crisp chevron
     const Rect backR = backButtonRect(ctx);
     gfx::wiiButton(dl, s, backR, 14.0f, t.tile, t.barBorder, false, t.accent);
-    const float backW = gfx::measureText(value, "<");
-    gfx::drawText(dl, value, backR.x + (backR.w - backW) / 2.0f,
-                  backR.y + backR.h / 2.0f + (value.ascent - value.descent) / 2.0f, "<", t.text);
+    drawIconBack(dl, s, backR.x + backR.w / 2.0f, backR.y + backR.h / 2.0f, t.text);
 
     // Category title
     const float titleX = backR.x + backR.w + 12.0f;

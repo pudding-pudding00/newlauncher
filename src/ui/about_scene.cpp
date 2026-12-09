@@ -85,7 +85,7 @@ void AboutScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
     const gfx::AtlasShapes& s = *ctx.shapes;
     const Rect card = cardRect(ctx);
     gfx::fillRect(dl, s, Rect{0, 0, ctx.width, ctx.height}, t.overlayDim);
-    gfx::roundRect(dl, s, card, 16.0f, t.bg);
+    gfx::wiiPanel(dl, s, card, 18.0f, t.bg, t.barBorder);
 
     const gfx::FontFace& head = ctx.fonts->face(FontSize::Title, FontWeight::Medium);
     gfx::drawTextEllipsis(dl, head, card.x + kPad, card.y + kPad + head.ascent, card.w - 2 * kPad, tr(Str::About),

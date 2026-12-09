@@ -128,8 +128,7 @@ void CheatsScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
     const gfx::AtlasShapes& s = *ctx.shapes;
     gfx::fillRect(dl, s, Rect{0, 0, ctx.width, ctx.height}, t.bg);
 
-    gfx::fillRect(dl, s, Rect{0, 0, ctx.width, kHeaderH}, t.bar);
-    gfx::fillRect(dl, s, Rect{0, kHeaderH, ctx.width, 3}, t.accent);
+    gfx::wiiBar(dl, s, Rect{0, 0, ctx.width, kHeaderH}, t.bar, t.barBorder, t.accent, true);
     const gfx::FontFace& head = ctx.fonts->face(FontSize::Title, FontWeight::Medium);
     const float w = ctx.width - 2 * kMargin;
     gfx::drawTextEllipsis(dl, head, kMargin, kHeaderH / 2 + (head.ascent - head.descent) / 2, w,
@@ -151,11 +150,10 @@ void CheatsScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
         const Rect row{kMargin, y, w, kRowH};
         const bool focused = i == focus_;
         const bool on = model_->selectable(r);
-        if (focused) gfx::roundRect(dl, s, Rect{row.x - 3, row.y - 3, row.w + 6, row.h + 6}, kRowH / 2 + 3, t.accent);
-        gfx::roundRect(dl, s, row, kRowH / 2, focused ? t.tileFocus : t.tile);
+        gfx::wiiButton(dl, s, row, kRowH / 2, focused ? t.tileFocus : t.tile, t.barBorder, focused, t.accent);
         const Rect box{row.x + 14, row.y + (kRowH - kBox) / 2, kBox, kBox};
-        gfx::roundRect(dl, s, box, 4, on ? t.textMuted : t.tile);
-        if (model_->checked(r)) gfx::roundRect(dl, s, Rect{box.x + 3, box.y + 3, kBox - 6, kBox - 6}, 2, t.accent);
+        gfx::roundRect(dl, s, box, 4, on ? t.barBorder : t.tile);
+        if (model_->checked(r)) gfx::roundRect(dl, s, Rect{box.x + 2, box.y + 2, kBox - 4, kBox - 4}, 3, t.accent);
         const float base = row.y + row.h / 2 + (body.ascent - body.descent) / 2;
         const std::string right = rowText(i);
         float rw = right.empty() ? 0.0f : gfx::measureText(body, right);
@@ -168,8 +166,7 @@ void CheatsScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
     }
 
     const float top = ctx.height - kFooterH;
-    gfx::fillRect(dl, s, Rect{0, top, ctx.width, kFooterH}, t.bar);
-    gfx::fillRect(dl, s, Rect{0, top, ctx.width, 1}, t.barBorder);
+    gfx::wiiBar(dl, s, Rect{0, top, ctx.width, kFooterH}, t.bar, t.barBorder, t.accent, false);
     gfx::drawTextEllipsis(dl, body, kMargin, top + kFooterH / 2 + (body.ascent - body.descent) / 2, w, tr(Str::CheatsHelp), t.text2);
 }
 

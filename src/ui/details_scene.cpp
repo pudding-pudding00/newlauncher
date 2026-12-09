@@ -5,6 +5,7 @@
 
 #include "core/library_merge.hpp"
 #include "gfx/text.hpp"
+#include "ui/icons.hpp"
 #include "ui/launch_text.hpp"
 #include "ui/layout.hpp"
 #include "ui/strings.hpp"
@@ -492,17 +493,31 @@ void DetailsScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
                               text, t.text);
     }
 
-    // Knöpfe
+    // Action buttons with Wii-era icons (Play triangle & Favorite star)
     const gfx::FontFace& bf = ctx.fonts->face(FontSize::Body, FontWeight::Medium);
     const char* labels[2] = {tr(Str::Start), favorite_ ? tr(Str::FavRemove) : tr(Str::Favorite)};
     for (int i = 0; i < 2; ++i) {
         const Rect r = buttonRect(ctx, i);
-        const bool focused = i == focus_;  // kFocusMethod hebt keinen Knopf hervor
+        const bool focused = i == focus_;  // kFocusMethod does not highlight a bottom button
         const Color bg = focused ? t.accent : (i == 0 ? t.accentSoft : t.tile);
+        const Color fg = focused ? t.onAccent : (i == 0 ? t.accentSoftText : t.text);
         gfx::wiiButton(dl, s, r, kButtonH / 2, bg, t.barBorder, focused, t.accent);
         const float tw = gfx::measureText(bf, labels[i]);
-        gfx::drawTextEllipsis(dl, bf, tw < r.w - 16 ? r.x + (r.w - tw) / 2 : r.x + 8, r.y + r.h / 2 + (bf.ascent - bf.descent) / 2,
-                              r.w - 16, labels[i], focused ? t.onAccent : (i == 0 ? t.accentSoftText : t.text));
+        constexpr float kIconGap = 16.0f;
+        const bool fitsWithIcon = (tw + kIconGap) < (r.w - 20.0f);
+        const float cy = r.y + r.h * 0.5f;
+        const float base = cy + (bf.ascent - bf.descent) * 0.5f;
+        if (fitsWithIcon) {
+            const float startX = r.x + (r.w - (tw + kIconGap)) * 0.5f;
+            if (i == 0) {
+                drawIconPlay(dl, s, startX + 5.0f, cy, 5.5f, fg);
+            } else {
+                drawIconStar(dl, s, startX + 5.5f, cy, 6.2f, favorite_ && !focused ? t.accent : fg);
+            }
+            gfx::drawText(dl, bf, startX + kIconGap, base, labels[i], fg);
+        } else {
+            gfx::drawTextEllipsis(dl, bf, tw < r.w - 16 ? r.x + (r.w - tw) / 2 : r.x + 8, base, r.w - 16, labels[i], fg);
+        }
     }
 
     // Infoleiste: Tastenhilfe, Uhrzeit

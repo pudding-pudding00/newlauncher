@@ -147,7 +147,7 @@ TEST_CASE_FIXTURE(Fixture, "Konflikttext: Wii-Zeit, Cloud-Zeit und Gerät, DE un
     setLanguage(Lang::En);
     CHECK(conflictText(1800000000, 1700000000, "Dolphin") ==
           "Wii: 2027-01-15 08:00 · Cloud: 2023-11-14 22:13, Dolphin");
-    CHECK(std::string(tr(Str::CloudKeepWii)) == "Keep Wii save");
+    CHECK(std::string(tr(Str::CloudKeepWii)) == "Keep Wii Save");
 }
 
 TEST_CASE_FIXTURE(Fixture, "requestClose schließt Abgleich- und Code-Szene ohne Befehl (M27)") {
@@ -245,9 +245,9 @@ TEST_CASE("M28: neue Cloud-Strings in beiden Sprachen") {
         CHECK(std::string(tr(Str::CloudSyncProgress)).find("%u/%u") != std::string::npos);
     }
     setLanguage(Lang::De);
-    CHECK(std::string(tr(Str::CloudUnlinkedRevokeFail)) == "Abgemeldet, Widerruf nicht bestätigt");
+    CHECK(std::string(tr(Str::CloudUnlinkedRevokeFail)) == "Abgemeldet (Freigabe konnte nicht widerrufen werden)");
     setLanguage(Lang::En);
-    CHECK(std::string(tr(Str::CloudUnlinkedRevokeFail)) == "Signed out, revocation not confirmed");
+    CHECK(std::string(tr(Str::CloudUnlinkedRevokeFail)) == "Signed out (revocation not confirmed)");
     setLanguage(Lang::De);
 }
 
@@ -337,7 +337,7 @@ TEST_CASE("M29: Kopplungs-Strings in beiden Sprachen") {
     setLanguage(Lang::En);
     CHECK(std::string(tr(Str::PairTitle)) == "Connect Dropbox");
     setLanguage(Lang::De);
-    CHECK(std::string(tr(Str::PairTitle)) == "Dropbox verbinden");
+    CHECK(std::string(tr(Str::PairTitle)) == "Mit Dropbox verbinden");
 }
 
 TEST_CASE_FIXTURE(Fixture, "CloudScene M29: Zyklus Aus → Drive → OneDrive → Dropbox, ohne App-Key übersprungen") {

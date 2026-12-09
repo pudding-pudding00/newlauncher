@@ -110,8 +110,7 @@ void VcMapScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
     const gfx::AtlasShapes& s = *ctx.shapes;
     gfx::fillRect(dl, s, Rect{0, 0, ctx.width, ctx.height}, t.bg);
 
-    gfx::fillRect(dl, s, Rect{0, 0, ctx.width, kHeaderH}, t.bar);
-    gfx::fillRect(dl, s, Rect{0, kHeaderH, ctx.width, 3}, t.accent);
+    gfx::wiiBar(dl, s, Rect{0, 0, ctx.width, kHeaderH}, t.bar, t.barBorder, t.accent, true);
     const gfx::FontFace& head = ctx.fonts->face(FontSize::Title, FontWeight::Medium);
     gfx::drawTextEllipsis(dl, head, kMargin, kHeaderH / 2 + (head.ascent - head.descent) / 2, ctx.width - 2 * kMargin,
                           tr(Str::VcMapTitle), t.text);
@@ -133,8 +132,7 @@ void VcMapScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
         for (int i = scroll_; i < end; ++i) {
             const Rect r{kMargin, y, w, kRowH};
             const bool focused = i == focus_;
-            if (focused) gfx::roundRect(dl, s, Rect{r.x - 3, r.y - 3, r.w + 6, r.h + 6}, kRowH / 2 + 3, t.accent);
-            gfx::roundRect(dl, s, r, kRowH / 2, focused ? t.tileFocus : t.tile);
+            gfx::wiiButton(dl, s, r, kRowH / 2, focused ? t.tileFocus : t.tile, t.barBorder, focused, t.accent);
             const float base = r.y + r.h / 2 + (body.ascent - body.descent) / 2;
             const VcMapRow& row = rows_[static_cast<std::size_t>(i)];
             gfx::drawTextEllipsis(dl, body, r.x + 16, base, leftW, row.title, t.text);
@@ -145,8 +143,7 @@ void VcMapScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
     }
 
     const float top = ctx.height - kFooterH;
-    gfx::fillRect(dl, s, Rect{0, top, ctx.width, kFooterH}, t.bar);
-    gfx::fillRect(dl, s, Rect{0, top, ctx.width, 1}, t.barBorder);
+    gfx::wiiBar(dl, s, Rect{0, top, ctx.width, kFooterH}, t.bar, t.barBorder, t.accent, false);
     gfx::drawTextEllipsis(dl, body, kMargin, top + kFooterH / 2 + (body.ascent - body.descent) / 2, w, tr(Str::VcMapHelp), t.text2);
 }
 

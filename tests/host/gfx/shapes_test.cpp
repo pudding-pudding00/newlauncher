@@ -65,3 +65,45 @@ TEST_CASE("circle zeichnet ein Quad um den Mittelpunkt mit den Kreis-UVs") {
     CHECK(dl.vertices()[2].x == 60); CHECK(dl.vertices()[2].y == 70);
     CHECK(dl.vertices()[0].u == doctest::Approx(0.5f));
 }
+
+TEST_CASE("fillTriangle and fillQuadRotated emit single UI-atlas quads") {
+    DrawList dl(16, 4);
+    fillTriangle(dl, kShapes, 10, 10, 20, 10, 15, 25, kC);
+    REQUIRE(dl.quadCount() == 1);
+    CHECK(dl.batches().size() == 1);
+    CHECK(dl.batches()[0].texture == 0);
+
+    dl.clear();
+    fillQuadRotated(dl, kShapes, 50, 50, 20, 6, 0.78539816f, kC);
+    REQUIRE(dl.quadCount() == 1);
+    // Center of rotated quad stays at (50, 50)
+    float sx = 0.0f, sy = 0.0f;
+    for (const Vertex& v : dl.vertices()) {
+        sx += v.x;
+        sy += v.y;
+    }
+    CHECK(sx / 4.0f == doctest::Approx(50.0f));
+    CHECK(sy / 4.0f == doctest::Approx(50.0f));
+
+    dl.clear();
+    fillQuadRotated(dl, kShapes, 50, 50, 0, 6, 0.0f, kC);
+    CHECK(dl.quadCount() == 0);
+}
+
+TEST_CASE("Wii glossy primitives stay in single UI-atlas batch") {
+    DrawList dl(256, 8);
+    const Color fill{255, 255, 255, 255};
+    const Color border{188, 200, 214, 255};
+    const Color glow{32, 180, 236, 255};
+
+    wiiButton(dl, kShapes, Rect{20, 20, 140, 40}, 20, fill, border, true, glow);
+    wiiCircleButton(dl, kShapes, 200, 40, 20, fill, border, true, glow);
+    wiiPanel(dl, kShapes, Rect{20, 80, 220, 120}, 16, fill, border);
+    wiiBar(dl, kShapes, Rect{0, 0, 640, 52}, fill, border, glow, true);
+    wiiProgressBar(dl, kShapes, Rect{20, 220, 200, 12}, 0.5f, border, glow, border);
+
+    CHECK(dl.quadCount() > 30);
+    CHECK(dl.droppedQuads() == 0);
+    REQUIRE(dl.batches().size() == 1);
+    CHECK(dl.batches()[0].texture == 0);
+}

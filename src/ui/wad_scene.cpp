@@ -121,7 +121,7 @@ void WadScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
     const float textW = card.w - 2.0f * kPad;
 
     gfx::fillRect(dl, *ctx.shapes, Rect{0, 0, ctx.width, ctx.height}, t.overlayDim);
-    gfx::roundRect(dl, *ctx.shapes, card, 16.0f, t.bg);
+    gfx::wiiPanel(dl, *ctx.shapes, card, 18.0f, t.bg, t.barBorder);
 
     const gfx::FontFace& titleFont = ctx.fonts->face(FontSize::Title, FontWeight::Medium);
     const gfx::FontFace& bodyFont = ctx.fonts->face(FontSize::Body, FontWeight::Regular);
@@ -136,7 +136,7 @@ void WadScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
     const Rect pill{card.x + card.w - kPad - pillW, y, pillW, 24.0f};
     const Color pillBg = view_.target == WadTarget::SysNand ? t.danger : t.tile;
     const Color pillFg = view_.target == WadTarget::SysNand ? t.onAccent : t.text;
-    gfx::roundRect(dl, *ctx.shapes, pill, 10.0f, pillBg);
+    gfx::wiiButton(dl, *ctx.shapes, pill, 12.0f, pillBg, t.barBorder, false, t.accent);
     gfx::drawTextEllipsis(dl, smallFont, pill.x + 10.0f, pill.y + 5.0f + smallFont.ascent, pill.w - 20.0f, targetLabel,
                           pillFg);
 
@@ -146,7 +146,7 @@ void WadScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
     for (int i = 0; i < 2; ++i) {
         const bool active = (i == 0 && view_.mode == WadMode::Install) || (i == 1 && view_.mode == WadMode::Installed);
         const Rect tab{card.x + kPad + static_cast<float>(i) * (tabW + 10.0f), y, tabW, 24.0f};
-        gfx::roundRect(dl, *ctx.shapes, tab, 8.0f, active ? t.accent : t.tile);
+        gfx::wiiButton(dl, *ctx.shapes, tab, 12.0f, active ? t.accent : t.tile, t.barBorder, false, t.accent);
         const char* tabText = tr(i == 0 ? Str::WadTabInstall : Str::WadTabInstalled);
         gfx::drawTextEllipsis(dl, smallFont, tab.x + 10.0f, tab.y + 5.0f + smallFont.ascent, tab.w - 20.0f, tabText,
                               active ? t.onAccent : t.textMuted);
@@ -161,6 +161,8 @@ void WadScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
     y += 20.0f;
     const float listH = static_cast<float>(kVisibleRows) * kRowH + 8.0f;
     const Rect listRect{card.x + kPad, y, textW, listH};
+    gfx::roundRect(dl, *ctx.shapes, Rect{listRect.x - 1.0f, listRect.y - 1.0f, listRect.w + 2.0f, listRect.h + 2.0f},
+                   11.0f, t.barBorder);
     gfx::roundRect(dl, *ctx.shapes, listRect, 10.0f, t.tile);
 
     if (view_.items.empty()) {
@@ -177,7 +179,7 @@ void WadScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
             const float ry = listRect.y + 4.0f + static_cast<float>(i - scroll_) * kRowH;
             const Rect row{listRect.x + 4.0f, ry, listRect.w - 8.0f, kRowH - 2.0f};
             const bool focused = (i == selected_);
-            if (focused) gfx::roundRect(dl, *ctx.shapes, row, 6.0f, t.accent);
+            if (focused) gfx::wiiButton(dl, *ctx.shapes, row, row.h * 0.5f, t.accent, t.barBorder, true, t.accent);
             const Color fg = focused ? t.onAccent : t.text;
             const Color sub = focused ? t.onAccent : t.textMuted;
 
@@ -195,9 +197,7 @@ void WadScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
     const float statusY = listRect.y + listRect.h + 10.0f;
     if (view_.busy) {
         const Rect barBg{card.x + kPad, statusY, textW, 10.0f};
-        gfx::roundRect(dl, *ctx.shapes, barBg, 5.0f, t.tile);
-        const float fillW = std::max(8.0f, textW * std::clamp(view_.progress, 0.0f, 1.0f));
-        gfx::roundRect(dl, *ctx.shapes, Rect{barBg.x, barBg.y, fillW, barBg.h}, 5.0f, t.accent);
+        gfx::wiiProgressBar(dl, *ctx.shapes, barBg, view_.progress, t.accentSoft, t.accent, t.barBorder);
         const std::string& msg = view_.status.empty() ? std::string(tr(Str::WadBusy)) : view_.status;
         gfx::drawTextEllipsis(dl, smallFont, card.x + kPad, statusY + 16.0f + smallFont.ascent, textW, msg, t.accent);
     } else if (!view_.status.empty()) {

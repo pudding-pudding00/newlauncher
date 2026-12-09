@@ -49,7 +49,7 @@ TEST_CASE_FIXTURE(Fixture, "Cheats: A schaltet, Platzhalter bleibt aus, B speich
     press(Action::Down);
     press(Action::Confirm);
     CHECK_FALSE(s.model().checked(1));
-    CHECK(s.rowText(1).find("nicht wählbar") != std::string::npos);
+    CHECK(s.rowText(1).find("nicht auswählbar") != std::string::npos);
     SceneRequests r = press(Action::Back);
     CHECK(r.pop);
     CHECK(r.command == AppCommand::SaveCheats);
@@ -102,7 +102,7 @@ TEST_CASE_FIXTURE(Fixture, "Cheats: Laden gesperrt nennt den Grund; Wii ohne Che
     CHECK(s.statusText() == tr(Str::CheatsNoSource));
 
     s.open(CheatModel(Console::Wii, kTxt, "", false), "RMCP01", "Mario Kart Wii", true, std::nullopt);
-    CHECK(s.statusText() == "Wii-Cheats in dieser Version nicht verfügbar");
+    CHECK(s.statusText() == "Wii-Cheats sind in dieser Version nicht verfügbar");
     CHECK(press(Action::Options).command == AppCommand::None);
     CHECK(press(Action::Confirm).command == AppCommand::None);
 }

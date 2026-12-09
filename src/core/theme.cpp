@@ -5,13 +5,15 @@ namespace nl {
 namespace {
 constexpr Color hex(u32 rgb) { return Color::fromHex(rgb); }
 
-const Theme kLight{hex(0xEEF1F4), hex(0xFFFFFF), hex(0xD5DBE1), hex(0xFFFFFF), hex(0xFFFFFF),
-                   hex(0x2B3540), hex(0x7A8794), hex(0x9AA5B0), hex(0x34BEED), hex(0xFFFFFF),
-                   hex(0xE3F6FD), hex(0x0B6E91), Color::fromHex(0x000000, 0x73), hex(0xD93025)};
+// Wii-era ceramic white & disc-slot aqua light palette.
+const Theme kLight{hex(0xE8EEF5), hex(0xF8FBFE), hex(0xBCC8D6), hex(0xFFFFFF), hex(0xF0FAFF),
+                   hex(0x22303E), hex(0x5E7082), hex(0x8A9AA9), hex(0x20B4EC), hex(0xFFFFFF),
+                   hex(0xDCF4FD), hex(0x085E82), Color::fromHex(0x0B1522, 0x80), hex(0xD62828)};
 
-const Theme kDark{hex(0x121821), hex(0x1A2230), hex(0x2C3A4E), hex(0x243041), hex(0x3A4C66),
-                  hex(0xFFFFFF), hex(0x8C9AAB), hex(0x4F5D6E), hex(0x34BEED), hex(0x0A1F2A),
-                  hex(0x1E3A4A), hex(0x7FD6F5), Color::fromHex(0x000000, 0x99), hex(0xF28B82)};
+// Wii midnight slate & glowing disc-slot cyan dark palette.
+const Theme kDark{hex(0x0E1621), hex(0x162233), hex(0x314663), hex(0x1D2B40), hex(0x273B57),
+                  hex(0xF2F7FC), hex(0x9BB0C9), hex(0x637892), hex(0x36C2F5), hex(0x071B26),
+                  hex(0x1B3B50), hex(0x8AE0FF), Color::fromHex(0x040A12, 0xA6), hex(0xF28482)};
 
 u8 mix(u8 a, u8 b, float t) {
     const float v = static_cast<float>(a) + (static_cast<float>(b) - static_cast<float>(a)) * t;

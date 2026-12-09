@@ -60,7 +60,7 @@ void WiiloadScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
     const float textW = w - 40.0f;
 
     gfx::fillRect(dl, *ctx.shapes, gfx::Rect{0, 0, ctx.width, ctx.height}, t.overlayDim);
-    gfx::roundRect(dl, *ctx.shapes, gfx::Rect{x, y, w, h}, 16.0f, t.bg);
+    gfx::wiiPanel(dl, *ctx.shapes, gfx::Rect{x, y, w, h}, 18.0f, t.bg, t.barBorder);
 
     const gfx::FontFace& titleFont = ctx.fonts->face(gfx::FontSize::Title, gfx::FontWeight::Medium);
     const gfx::FontFace& bodyFont = ctx.fonts->face(gfx::FontSize::Body, gfx::FontWeight::Regular);
@@ -113,7 +113,7 @@ void WiiloadScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
     for (int i = 0; i < kButtonCount; ++i) {
         const gfx::Rect r{bx0 + i * (btnW + gap), by, btnW, btnH};
         const bool sel = (i == focus_);
-        gfx::roundRect(dl, *ctx.shapes, r, 10.0f, sel ? t.accent : t.tile);
+        gfx::wiiButton(dl, *ctx.shapes, r, btnH * 0.5f, sel ? t.accent : t.tile, t.barBorder, sel, t.accent);
         const char* lbl = tr(btnLabels[i]);
         const float tw = gfx::measureText(bodyFont, lbl);
         const float tx = r.x + (r.w - tw) * 0.5f;

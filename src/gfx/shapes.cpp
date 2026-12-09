@@ -1,6 +1,7 @@
 #include "gfx/shapes.hpp"
 
 #include <algorithm>
+#include <cmath>
 
 namespace nl::gfx {
 
@@ -99,34 +100,77 @@ void circle(DrawList& dl, const AtlasShapes& s, float cx, float cy, float r, Col
     dl.quad(0, Rect{cx - r, cy - r, 2.0f * r, 2.0f * r}, s.circle, c);
 }
 
+void fillTriangle(DrawList& dl, const AtlasShapes& s, float x0, float y0, float x1, float y1, float x2, float y2,
+                  Color c) {
+    const float u = (s.white.u0 + s.white.u1) * 0.5f;
+    const float v = (s.white.v0 + s.white.v1) * 0.5f;
+    const Vertex verts[4] = {
+        {x0, y0, u, v, c},
+        {x1, y1, u, v, c},
+        {x2, y2, u, v, c},
+        {x2, y2, u, v, c},
+    };
+    dl.quadVerts(0, verts);
+}
+
+void fillQuadRotated(DrawList& dl, const AtlasShapes& s, float cx, float cy, float w, float h, float angleRad,
+                     Color c) {
+    if (w <= 0.0f || h <= 0.0f) return;
+    const float hw = w * 0.5f, hh = h * 0.5f;
+    const float ca = std::cos(angleRad), sa = std::sin(angleRad);
+    const float dxX = hw * ca, dxY = hw * sa;
+    const float dyX = -hh * sa, dyY = hh * ca;
+    const Vertex verts[4] = {
+        {cx - dxX - dyX, cy - dxY - dyY, s.white.u0, s.white.v0, c},
+        {cx + dxX - dyX, cy + dxY - dyY, s.white.u1, s.white.v0, c},
+        {cx + dxX + dyX, cy + dxY + dyY, s.white.u1, s.white.v1, c},
+        {cx - dxX + dyX, cy - dxY + dyY, s.white.u0, s.white.v1, c},
+    };
+    dl.quadVerts(0, verts);
+}
+
 void wiiButton(DrawList& dl, const AtlasShapes& s, Rect r, float radius, Color fill, Color border, bool focused,
                Color glow) {
     if (r.w <= 0.0f || r.h <= 0.0f) return;
-    // Soft Wii drop shadow
-    roundRect(dl, s, Rect{r.x, r.y + 2.5f, r.w, r.h}, radius, Color{0, 0, 0, focused ? u8{42} : u8{26}});
-    // Glowing cyan outer halo when focused
-    if (focused) {
-        roundRect(dl, s, Rect{r.x - 4.5f, r.y - 4.5f, r.w + 9.0f, r.h + 9.0f}, radius + 4.5f, withAlpha(glow, 70));
-        roundRect(dl, s, Rect{r.x - 2.5f, r.y - 2.5f, r.w + 5.0f, r.h + 5.0f}, radius + 2.5f, glow);
-    }
-    // Crisp metallic/silver outer rim
-    const Color rim = focused ? shiftLum(glow, 35) : border;
-    roundRect(dl, s, r, radius, rim);
+    const bool light = isLight(fill);
 
-    // Inner glossy gradient body
+    // Soft Wii drop shadow
+    roundRect(dl, s, Rect{r.x, r.y + 2.5f, r.w, r.h}, radius, Color{0, 0, 0, focused ? u8{46} : u8{26}});
+
+    // Glowing Wii disc-slot cyan halo when focused
+    if (focused) {
+        roundRect(dl, s, Rect{r.x - 5.0f, r.y - 5.0f, r.w + 10.0f, r.h + 10.0f}, radius + 5.0f, withAlpha(glow, 52));
+        roundRect(dl, s, Rect{r.x - 2.5f, r.y - 2.5f, r.w + 5.0f, r.h + 5.0f}, radius + 2.5f, withAlpha(glow, 225));
+    }
+
+    // Metallic 3D bevel rim (brighter top edge, deeper bottom edge)
+    const Color rimBase = focused ? shiftLum(glow, 38) : border;
+    roundRectV(dl, s, r, radius, shiftLum(rimBase, 22), shiftLum(rimBase, -18));
+
+    // Inner glossy glass body
     const Rect inner{r.x + 1.5f, r.y + 1.5f, r.w - 3.0f, r.h - 3.0f};
     const float innerR = std::max(0.0f, radius - 1.5f);
-    const Color topC = shiftLum(fill, isLight(fill) ? 14 : 22);
-    const Color botC = shiftLum(fill, isLight(fill) ? -18 : -14);
+    if (inner.w <= 0.0f || inner.h <= 0.0f) return;
+    const Color topC = shiftLum(fill, light ? 14 : 24);
+    const Color botC = shiftLum(fill, light ? -20 : -16);
     roundRectV(dl, s, inner, innerR, topC, botC);
 
-    // Signature Wii glass highlight across top ~46%
-    const float glossH = inner.h * 0.46f;
+    // Subtle Aqua/Wii bottom bounce-light reflection along lower 28%
+    const float bounceH = inner.h * 0.28f;
+    if (bounceH >= 4.0f && inner.w > 10.0f) {
+        const float bx = std::min(5.0f, inner.w * 0.08f);
+        const Rect bounce{inner.x + bx, inner.y + inner.h - bounceH - 1.0f, inner.w - 2.0f * bx, bounceH};
+        const u8 bA = light ? u8{58} : u8{34};
+        roundRectV(dl, s, bounce, std::min(innerR, bounceH * 0.5f), Color{255, 255, 255, 0}, Color{255, 255, 255, bA});
+    }
+
+    // Signature Wii upper glass sheen across top ~44%
+    const float glossH = inner.h * 0.44f;
     if (glossH >= 4.0f && inner.w > 8.0f) {
         const float insetX = std::min(4.0f, inner.w * 0.08f);
         const Rect gloss{inner.x + insetX, inner.y + 1.0f, inner.w - 2.0f * insetX, glossH};
-        const u8 topA = isLight(fill) ? u8{135} : u8{78};
-        const u8 botA = isLight(fill) ? u8{24} : u8{12};
+        const u8 topA = light ? u8{155} : u8{88};
+        const u8 botA = light ? u8{22} : u8{12};
         roundRectV(dl, s, gloss, std::min(innerR, glossH * 0.5f), Color{255, 255, 255, topA}, Color{255, 255, 255, botA});
     }
 }
@@ -134,56 +178,104 @@ void wiiButton(DrawList& dl, const AtlasShapes& s, Rect r, float radius, Color f
 void wiiCircleButton(DrawList& dl, const AtlasShapes& s, float cx, float cy, float r, Color fill, Color border,
                      bool focused, Color glow) {
     if (r <= 0.0f) return;
-    circle(dl, s, cx, cy + 2.0f, r + 0.5f, Color{0, 0, 0, focused ? u8{44} : u8{28}});
+    const bool light = isLight(fill);
+
+    // Soft drop shadow
+    circle(dl, s, cx, cy + 2.5f, r + 0.5f, Color{0, 0, 0, focused ? u8{48} : u8{28}});
+
+    // Multi-ring cyan focus halo
     if (focused) {
-        circle(dl, s, cx, cy, r + 4.5f, withAlpha(glow, 70));
-        circle(dl, s, cx, cy, r + 2.2f, glow);
+        circle(dl, s, cx, cy, r + 5.0f, withAlpha(glow, 52));
+        circle(dl, s, cx, cy, r + 2.4f, withAlpha(glow, 225));
     }
-    circle(dl, s, cx, cy, r, focused ? shiftLum(glow, 35) : border);
-    const float ir = r - 1.5f;
+
+    // Metallic gradient outer ring (top-lit silver/cyan bevel)
+    const Color rimBase = focused ? shiftLum(glow, 38) : border;
+    quadV(dl, Rect{cx - r, cy - r, 2.0f * r, 2.0f * r}, s.circle, shiftLum(rimBase, 26), shiftLum(rimBase, -20));
+
+    const float ir = r - 1.8f;
     if (ir > 0.0f) {
-        const Color topC = shiftLum(fill, isLight(fill) ? 14 : 22);
-        const Color botC = shiftLum(fill, isLight(fill) ? -18 : -14);
+        const Color topC = shiftLum(fill, light ? 16 : 26);
+        const Color botC = shiftLum(fill, light ? -22 : -18);
         quadV(dl, Rect{cx - ir, cy - ir, 2.0f * ir, 2.0f * ir}, s.circle, topC, botC);
+
+        // Subtle lower bounce highlight inside orb
+        const float bx = ir * 0.68f, by = ir * 0.34f;
+        quadV(dl, Rect{cx - bx, cy + ir - 2.0f * by - 1.0f, 2.0f * bx, 2.0f * by}, s.circle, Color{255, 255, 255, 0},
+              Color{255, 255, 255, light ? u8{65} : u8{38}});
+
         // Glossy upper crescent sheen
-        const float gx = ir * 0.72f, gy = ir * 0.44f;
-        const u8 topA = isLight(fill) ? u8{145} : u8{85};
-        quadV(dl, Rect{cx - gx, cy - ir + 1.5f, 2.0f * gx, 2.0f * gy}, s.circle, Color{255, 255, 255, topA},
-              Color{255, 255, 255, 16});
+        const float gx = ir * 0.74f, gy = ir * 0.44f;
+        const u8 topA = light ? u8{165} : u8{96};
+        quadV(dl, Rect{cx - gx, cy - ir + 1.2f, 2.0f * gx, 2.0f * gy}, s.circle, Color{255, 255, 255, topA},
+              Color{255, 255, 255, 14});
     }
 }
 
 void wiiPanel(DrawList& dl, const AtlasShapes& s, Rect r, float radius, Color bg, Color border) {
     if (r.w <= 0.0f || r.h <= 0.0f) return;
-    // Soft layered drop shadow (kept within +3 px of card bounds)
-    roundRect(dl, s, Rect{r.x - 1.5f, r.y + 2.0f, r.w + 3.0f, r.h + 1.0f}, radius + 2.0f, Color{0, 0, 0, 34});
-    roundRect(dl, s, Rect{r.x, r.y + 1.5f, r.w, r.h + 0.5f}, radius + 1.0f, Color{0, 0, 0, 28});
-    // Silver-blue outer rim
-    roundRect(dl, s, Rect{r.x - 1.5f, r.y - 1.5f, r.w + 3.0f, r.h + 3.0f}, radius + 1.5f, border);
-    // Subtle vertical gradient card surface
-    const Color topC = shiftLum(bg, isLight(bg) ? 8 : 8);
-    const Color botC = shiftLum(bg, isLight(bg) ? -8 : -6);
+    const bool light = isLight(bg);
+
+    // Soft 2-layer drop shadow (kept within +3 px of card bounds)
+    roundRect(dl, s, Rect{r.x - 1.5f, r.y + 2.5f, r.w + 3.0f, r.h + 0.5f}, radius + 2.0f, Color{0, 0, 0, 36});
+    roundRect(dl, s, Rect{r.x, r.y + 1.5f, r.w, r.h + 0.5f}, radius + 1.0f, Color{0, 0, 0, 26});
+
+    // Metallic vertical-gradient outer bevel rim
+    roundRectV(dl, s, Rect{r.x - 1.5f, r.y - 1.5f, r.w + 3.0f, r.h + 3.0f}, radius + 1.5f, shiftLum(border, 22),
+               shiftLum(border, -16));
+
+    // Smooth vertical gradient card surface
+    const Color topC = shiftLum(bg, light ? 8 : 10);
+    const Color botC = shiftLum(bg, light ? -8 : -6);
     roundRectV(dl, s, r, radius, topC, botC);
-    // Subtle glossy top highlight
-    const float sheenH = std::min(28.0f, r.h * 0.22f);
-    if (sheenH >= 6.0f) {
+
+    // Subtle top glass sheen
+    const float sheenH = std::min(32.0f, r.h * 0.20f);
+    if (sheenH >= 6.0f && r.w > 8.0f) {
         roundRectV(dl, s, Rect{r.x + 2.0f, r.y + 1.5f, r.w - 4.0f, sheenH}, std::max(0.0f, radius - 2.0f),
-                   Color{255, 255, 255, isLight(bg) ? u8{90} : u8{24}}, Color{255, 255, 255, 0});
+                   Color{255, 255, 255, light ? u8{110} : u8{28}}, Color{255, 255, 255, 0});
     }
 }
 
 void wiiBar(DrawList& dl, const AtlasShapes& s, Rect r, Color base, Color border, Color accent, bool accentAtBottom) {
     if (r.w <= 0.0f || r.h <= 0.0f) return;
-    const Color topC = shiftLum(base, isLight(base) ? 6 : 8);
-    const Color botC = shiftLum(base, isLight(base) ? -10 : -6);
+    const bool light = isLight(base);
+    const Color topC = shiftLum(base, light ? 6 : 10);
+    const Color botC = shiftLum(base, light ? -12 : -8);
     fillRectV(dl, s, r, topC, botC);
     if (accentAtBottom) {
+        // Subtle cyan ambient glow rising slightly from the bottom accent line
+        fillRectV(dl, s, Rect{r.x, r.y + r.h - 10.0f, r.w, 8.0f}, withAlpha(accent, 0),
+                  withAlpha(accent, light ? u8{26} : u8{36}));
         fillRect(dl, s, Rect{r.x, r.y + r.h - 2.0f, r.w, 2.0f}, accent);
-        fillRectV(dl, s, Rect{r.x, r.y + r.h, r.w, 4.0f}, Color{0, 0, 0, 26}, Color{0, 0, 0, 0});
+        fillRect(dl, s, Rect{r.x, r.y + r.h - 3.0f, r.w, 1.0f}, withAlpha(border, 90));
+        fillRectV(dl, s, Rect{r.x, r.y + r.h, r.w, 5.0f}, Color{0, 0, 0, 30}, Color{0, 0, 0, 0});
     } else {
-        fillRectV(dl, s, Rect{r.x, r.y - 4.0f, r.w, 4.0f}, Color{0, 0, 0, 0}, Color{0, 0, 0, 24});
+        fillRectV(dl, s, Rect{r.x, r.y - 5.0f, r.w, 5.0f}, Color{0, 0, 0, 0}, Color{0, 0, 0, 28});
         fillRect(dl, s, Rect{r.x, r.y, r.w, 2.0f}, accent);
-        fillRect(dl, s, Rect{r.x, r.y + 2.0f, r.w, 1.0f}, withAlpha(border, 120));
+        // Subtle cyan ambient glow bleeding down into the bottom bar
+        fillRectV(dl, s, Rect{r.x, r.y + 2.0f, r.w, 8.0f}, withAlpha(accent, light ? u8{28} : u8{38}),
+                  withAlpha(accent, 0));
+        fillRect(dl, s, Rect{r.x, r.y + 2.0f, r.w, 1.0f}, Color{255, 255, 255, light ? u8{140} : u8{40}});
+    }
+}
+
+void wiiProgressBar(DrawList& dl, const AtlasShapes& s, Rect r, float fraction, Color track, Color fill, Color border) {
+    if (r.w <= 0.0f || r.h <= 0.0f) return;
+    const float rad = r.h * 0.5f;
+    // Recessed track with subtle border
+    roundRect(dl, s, Rect{r.x - 1.0f, r.y - 1.0f, r.w + 2.0f, r.h + 2.0f}, rad + 1.0f, border);
+    roundRectV(dl, s, r, rad, shiftLum(track, -12), shiftLum(track, 6));
+    const float clamped = std::clamp(fraction, 0.0f, 1.0f);
+    const float fillW = r.w * clamped;
+    if (fillW >= 2.0f) {
+        const Rect f{r.x, r.y, std::max(fillW, std::min(r.w, r.h)), r.h};
+        roundRectV(dl, s, f, rad, shiftLum(fill, 24), shiftLum(fill, -18));
+        const float sheenH = f.h * 0.45f;
+        if (sheenH >= 2.0f) {
+            roundRectV(dl, s, Rect{f.x + 1.5f, f.y + 1.0f, std::max(0.0f, f.w - 3.0f), sheenH}, sheenH * 0.5f,
+                       Color{255, 255, 255, 130}, Color{255, 255, 255, 16});
+        }
     }
 }
 

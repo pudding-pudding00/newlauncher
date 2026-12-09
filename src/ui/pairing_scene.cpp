@@ -88,7 +88,7 @@ void PairingScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
     const float h = kPad + head.lineHeight + 8 + kQrSide + 8 + body.lineHeight + strong.lineHeight + body.lineHeight +
                     small.lineHeight + kPad;
     const Rect c{(ctx.width - w) / 2, (ctx.height - h) / 2, w, h};
-    gfx::roundRect(dl, s, c, 16.0f, t.bg);
+    gfx::wiiPanel(dl, s, c, 18.0f, t.bg, t.barBorder);
 
     float y = c.y + kPad;
     centered(dl, head, c, y + head.ascent, tr(Str::PairTitle), t.text);

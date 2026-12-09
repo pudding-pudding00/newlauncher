@@ -20,17 +20,24 @@ void roundRect(DrawList& dl, const AtlasShapes& s, Rect r, float radius, Color c
 // Rounded rectangle with a vertical gradient (top -> bottom).
 void roundRectV(DrawList& dl, const AtlasShapes& s, Rect r, float radius, Color top, Color bottom);
 void circle(DrawList& dl, const AtlasShapes& s, float cx, float cy, float r, Color c);
+// Solid triangle in the UI-atlas batch (useful for arrows, roofs, play symbols, stars).
+void fillTriangle(DrawList& dl, const AtlasShapes& s, float x0, float y0, float x1, float y1, float x2, float y2,
+                  Color c);
+// Rotated rectangle centered at (cx, cy) with dimensions (w, h) and angle in radians.
+void fillQuadRotated(DrawList& dl, const AtlasShapes& s, float cx, float cy, float w, float h, float angleRad, Color c);
 
 // Wii-style glossy UI primitives (all in the single UI-atlas batch):
-// Glossy pill / rounded button with drop shadow, silver/accent rim, vertical gradient, and top glass sheen.
+// Glossy pill / rounded button with drop shadow, metallic bevel rim, vertical gradient, bottom bounce-light, and glass sheen.
 void wiiButton(DrawList& dl, const AtlasShapes& s, Rect r, float radius, Color fill, Color border, bool focused,
                Color glow);
-// Circular Wii System Menu orb button (HOME / Settings) with drop shadow, metallic rim, and glossy sheen.
+// Circular Wii System Menu orb button (HOME / Settings) with drop shadow, metallic bevel rim, and glossy crescent sheen.
 void wiiCircleButton(DrawList& dl, const AtlasShapes& s, float cx, float cy, float r, Color fill, Color border,
                      bool focused, Color glow);
-// Floating Wii-style panel/dialog card with soft shadow, crisp rim, and subtle top sheen.
+// Floating Wii-style panel/dialog card with soft shadow, metallic bevel rim, inner highlight, and subtle top sheen.
 void wiiPanel(DrawList& dl, const AtlasShapes& s, Rect r, float radius, Color bg, Color border);
-// Glossy Wii top/bottom bar with subtle vertical gradient and cyan accent line.
+// Glossy Wii top/bottom bar with subtle metallic gradient, cyan accent stripe, and soft ambient glow.
 void wiiBar(DrawList& dl, const AtlasShapes& s, Rect r, Color base, Color border, Color accent, bool accentAtBottom);
+// Glossy Wii-style pill progress bar (fraction clamped to 0..1).
+void wiiProgressBar(DrawList& dl, const AtlasShapes& s, Rect r, float fraction, Color track, Color fill, Color border);
 
 }  // namespace nl::gfx

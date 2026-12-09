@@ -210,6 +210,25 @@ u32 LoadChannel(u64 title, bool dol, u32 *IOS)
 	return entry;
 }
 
+static void patchChannelTvModeNtsc(void *addr, u32 len)
+{
+	u8 *p = (u8 *)addr;
+	u8 *end = p + len;
+	while (p + 12 <= end)
+	{
+		if (*(vu32 *)p == 0x3C608000u)
+		{
+			u32 insn = *(vu32 *)(p + 4);
+			if ((insn & 0xFC1FFFFFu) == 0x800300CCu && ((*(vu32 *)(p + 8) >> 24) == 0x54u))
+			{
+				// Replace `lwz rD, 0x00CC(r3)` with `li rD, 0` (VI_NTSC) without clobbering/reading r0.
+				*(vu32 *)(p + 4) = 0x38000000u | (insn & 0x03E00000u);
+			}
+		}
+		p += 4;
+	}
+}
+
 void PatchChannel(u8 vidMode, GXRModeObj *vmode, bool vipatch, bool countryString, u8 patchVidModes, int aspectRatio, 
 				u32 returnTo, u8 private_server, const char *server_addr, u8 videoWidth, bool patchFix480p, u8 deflicker, u8 bootType)
 {
@@ -224,6 +243,8 @@ void PatchChannel(u8 vidMode, GXRModeObj *vmode, bool vipatch, bool countryStrin
 		patchVideoModes(dolchunkoffset[i], dolchunksize[i], vidMode, vmode, patchVidModes, bootType);
 		if(vipatch)
 			vidolpatcher(dolchunkoffset[i], dolchunksize[i]);
+		if(patchVidModes > 0 && (vidMode == 4 || vidMode == 5))
+			patchChannelTvModeNtsc(dolchunkoffset[i], dolchunksize[i]);
 		if(configbytes[0] != 0xCD)
 			langpatcher(dolchunkoffset[i], dolchunksize[i]);
 		if(countryString)

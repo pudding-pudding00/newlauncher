@@ -721,6 +721,30 @@ static GXRModeObj* NTSC2PAL60[] = {
     0,0
 };
 
+static bool is_custom_gxrmode(const GXRModeObj *m)
+{
+    static const u8 kSampleNoAa[12][2] = {
+        {6, 6}, {6, 6}, {6, 6},
+        {6, 6}, {6, 6}, {6, 6},
+        {6, 6}, {6, 6}, {6, 6},
+        {6, 6}, {6, 6}, {6, 6}
+    };
+    static const u8 kSampleAa[12][2] = {
+        {3, 2}, {9, 6}, {3, 10},
+        {3, 2}, {9, 6}, {3, 10},
+        {9, 2}, {3, 6}, {9, 10},
+        {9, 2}, {3, 6}, {9, 10}
+    };
+    // Only patch non-NTSC (PAL/MPAL/EURGB60) custom modes with standard 640 fbWidth;
+    // never clobber already-NTSC custom modes or non-640 framebuffer strides.
+    if (m->viTVMode < 4 || m->viTVMode > 23) return false;
+    if (m->fbWidth != 640) return false;
+    if (m->viWidth < 600 || m->viWidth > 720) return false;
+    if (m->xfbMode > 1 || m->field_rendering > 1 || m->aa > 1) return false;
+    return memcmp(m->sample_pattern, kSampleNoAa, 24) == 0 ||
+           memcmp(m->sample_pattern, kSampleAa, 24) == 0;
+}
+
 static void applyVideoPatch(void *Address, u32 Size, GXRModeObj* rmode, bool patchAll)
 {
     u8 *Addr = (u8 *)Address;
@@ -751,6 +775,13 @@ static void applyVideoPatch(void *Address, u32 Size, GXRModeObj* rmode, bool pat
                 Addr += (sizeof(GXRModeObj)-4);
                 Size -= (sizeof(GXRModeObj)-4);
             }
+        }
+        else if(patchAll && is_custom_gxrmode((const GXRModeObj*)Addr))
+        {
+            // Custom N64/VC GXRModeObj structs often use non-640 viWidth (e.g. 660/672/704).
+            patch_videomode((GXRModeObj*)Addr, rmode);
+            Addr += (sizeof(GXRModeObj)-4);
+            Size -= (sizeof(GXRModeObj)-4);
         }
         Addr += 4;
         Size -= 4;

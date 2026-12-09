@@ -195,6 +195,27 @@ static void syncRange(u32 addr, u32 size) {
     __asm__ volatile("sync\n\tisync" : : : "memory");
 }
 
+// Discard stale/dirty cache lines in the DMA receive buffer before SDIO writes to it;
+// otherwise later L1/L2 evictions during copyBytes() overwrite the freshly read DOL in MEM2.
+static void invalidateRange(u32 addr, u32 size) {
+    const u32 end = addr + size;
+    for (u32 a = addr & ~31u; a < end; a += 32) {
+        __asm__ volatile("dcbi 0,%0" : : "r"(a) : "memory");
+    }
+    __asm__ volatile("sync" : : : "memory");
+}
+
+// Halt lingering game hardware DMA engines (DSP, Audio DMA, AI, GX CP, VI) before loading into MEM1/MEM2.
+static void stopHardwareDma(void) {
+    typedef volatile uint16_t vu16;
+    *(vu16*)0xCC005036u &= (uint16_t)~0x8000u;                                    // DSP Audio DMA disable
+    *(vu16*)0xCC00500Au = (uint16_t)((*(vu16*)0xCC00500Au & ~0x00A8u) | 0x0005u); // DSP reset + halt
+    *(vu32*)0xCD006C00u &= ~0x00000001u;                                          // AI stream stop
+    *(vu16*)0xCC000002u = 0u;                                                     // GX CP stop
+    *(vu16*)0xCC002002u = 0u;                                                     // VI disable
+    __asm__ volatile("sync" : : : "memory");
+}
+
 static void stage(u32 n) {
     *uc(NLRS_STAGE_ADDR) = n;
 }
@@ -238,6 +259,7 @@ static void drainIpc(void) {
 }
 
 void stub_main(void) {
+    stopHardwareDma();
     const unsigned char* p = (const unsigned char*)UNCACHED(NLRS_PARAMS_ADDR);
     stage(1);
     if (!nlrs_params_ok(p)) fail();
@@ -296,6 +318,7 @@ void stub_main(void) {
 
     // DOL lesen: Extents in Dateireihenfolge, 32-KiB-Stücke direkt in den ungecachten Puffer.
     stage(6);
+    invalidateRange(NLRS_BUFFER_ADDR, (dolSize + 511u) & ~511u);
     u32 dst = NLRS_BUFFER_ADDR;
     for (u32 i = 0; i < count; ++i) {
         u32 lba = nlrs_be32(ext + i * 8u);

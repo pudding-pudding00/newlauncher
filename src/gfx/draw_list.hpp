@@ -48,6 +48,8 @@ public:
     // Like quad, but only the texture's alpha is used and the colour comes from c: a flat silhouette of the image.
     // Always its own batch, also for the same texture.
     void silhouette(TextureId tex, Rect dst, UvRect uv, Color c);
+    // Free-form silhouette quad (e.g. rounded cover focus ring), using texture alpha and vertex colors.
+    void silhouetteVerts(TextureId tex, const Vertex (&v)[4]);
 
     // Clip-Rechteck für alle folgenden Quads bis clearClip/clear; ein Wechsel beginnt einen neuen Batch.
     void setClip(Rect r);

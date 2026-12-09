@@ -44,9 +44,55 @@ TEST_CASE("HomebrewScene: navigation, launch command, and back pop") {
 
     out = {};
     scene.update(ctx, press(Action::Confirm), 16.0f, out);
+    CHECK(scene.popup() == HomebrewScene::Popup::Action);
+    CHECK(scene.popupFocus() == 0);
+    CHECK(out.command == AppCommand::None);
+    CHECK(out.sound == UiSound::Open);
+
+    // Confirm on default Launch button launches the app.
+    out = {};
+    scene.update(ctx, press(Action::Confirm), 16.0f, out);
+    CHECK(scene.popup() == HomebrewScene::Popup::None);
     CHECK(out.command == AppCommand::LaunchHomebrew);
     CHECK(out.sound == UiSound::Confirm);
 
+    // Reopen Action popup, pick Uninstall -> opens ConfirmUninstall defaulting to Cancel.
+    out = {};
+    scene.update(ctx, press(Action::Confirm), 16.0f, out);
+    REQUIRE(scene.popup() == HomebrewScene::Popup::Action);
+    out = {};
+    scene.update(ctx, press(Action::Right), 16.0f, out);
+    CHECK(scene.popupFocus() == 1);
+    CHECK(out.sound == UiSound::Move);
+    out = {};
+    scene.update(ctx, press(Action::Confirm), 16.0f, out);
+    CHECK(scene.popup() == HomebrewScene::Popup::ConfirmUninstall);
+    CHECK(scene.popupFocus() == 0);  // safe default: Cancel
+    CHECK(out.command == AppCommand::None);
+
+    // Confirm on Cancel returns to list without uninstalling.
+    out = {};
+    scene.update(ctx, press(Action::Confirm), 16.0f, out);
+    CHECK(scene.popup() == HomebrewScene::Popup::None);
+    CHECK(out.command == AppCommand::None);
+    CHECK(out.sound == UiSound::Back);
+
+    // Full Uninstall confirmation flow -> emits UninstallHomebrew.
+    out = {};
+    scene.update(ctx, press(Action::Confirm), 16.0f, out);
+    scene.update(ctx, press(Action::Right), 16.0f, out);
+    scene.update(ctx, press(Action::Confirm), 16.0f, out);
+    REQUIRE(scene.popup() == HomebrewScene::Popup::ConfirmUninstall);
+    out = {};
+    scene.update(ctx, press(Action::Right), 16.0f, out);
+    CHECK(scene.popupFocus() == 1);
+    out = {};
+    scene.update(ctx, press(Action::Confirm), 16.0f, out);
+    CHECK(scene.popup() == HomebrewScene::Popup::None);
+    CHECK(out.command == AppCommand::UninstallHomebrew);
+    CHECK(out.sound == UiSound::Confirm);
+
+    // Back in list pops the scene.
     out = {};
     scene.update(ctx, press(Action::Back), 16.0f, out);
     CHECK(out.pop);
@@ -63,6 +109,7 @@ TEST_CASE("HomebrewScene: empty list ignores confirm and closes on back") {
     SceneRequests out;
     scene.update(ctx, press(Action::Confirm), 16.0f, out);
     CHECK(out.command == AppCommand::None);
+    CHECK(scene.popup() == HomebrewScene::Popup::None);
 
     out = {};
     scene.update(ctx, press(Action::Back), 16.0f, out);

@@ -506,16 +506,25 @@ TEST_CASE_FIXTURE(Fixture, "Cover: Quad mit Textur und Alpha aus dem Provider") 
     s.draw(ctx, dl);
     const gfx::Batch* cover = nullptr;
     for (const gfx::Batch& b : dl.batches())
-        if (b.texture == 7) cover = &b;
+        if (b.texture == 7 && !b.silhouette) cover = &b;
     REQUIRE(cover != nullptr);
-    CHECK(cover->vertexCount == 4);
-    const gfx::Vertex& v = dl.vertices()[cover->firstVertex];
-    CHECK((v.color.a == 127 || v.color.a == 128));
-    CHECK(v.u == 0.0f);
-    CHECK(v.v == 0.0f);
-    // SeitenverhÃ¤ltnis 5:7
-    const gfx::Vertex& br = dl.vertices()[cover->firstVertex + 2];
-    CHECK((br.x - v.x) / (br.y - v.y) == doctest::Approx(5.0 / 7.0).epsilon(0.01));
+    CHECK(cover->vertexCount == 11 * 4);
+    float minX = 1e9f, maxX = -1e9f, minY = 1e9f, maxY = -1e9f;
+    float minU = 1e9f, minV = 1e9f;
+    for (u32 i = 0; i < cover->vertexCount; ++i) {
+        const gfx::Vertex& v = dl.vertices()[cover->firstVertex + i];
+        CHECK((v.color.a == 127 || v.color.a == 128));
+        minX = std::min(minX, v.x);
+        maxX = std::max(maxX, v.x);
+        minY = std::min(minY, v.y);
+        maxY = std::max(maxY, v.y);
+        minU = std::min(minU, v.u);
+        minV = std::min(minV, v.v);
+    }
+    CHECK(minU == doctest::Approx(0.0f));
+    CHECK(minV == doctest::Approx(0.0f));
+    // Seitenverhältnis 5:7
+    CHECK((maxX - minX) / (maxY - minY) == doctest::Approx(5.0 / 7.0).epsilon(0.01));
 }
 
 TEST_CASE_FIXTURE(Fixture, "Cover: ohne Textur bleibt der Platzhalter, ohne Provider auch") {
@@ -836,14 +845,23 @@ TEST_CASE_FIXTURE(Fixture, "Cover: Inhaltsbereich als UV, eingepasst ohne Verzer
     s.draw(ctx, dl);
     const gfx::Batch* cover = nullptr;
     for (const gfx::Batch& b : dl.batches())
-        if (b.texture == 7) cover = &b;
+        if (b.texture == 7 && !b.silhouette) cover = &b;
     REQUIRE(cover != nullptr);
-    const gfx::Vertex& tl = dl.vertices()[cover->firstVertex];
-    const gfx::Vertex& br = dl.vertices()[cover->firstVertex + 2];
-    CHECK(tl.v == doctest::Approx(64.0f / 280));
-    CHECK(br.v == doctest::Approx(216.0f / 280));
-    CHECK((br.x - tl.x) / (br.y - tl.y) == doctest::Approx(200.0 / 152.0).epsilon(0.01));
-    CHECK(br.y - tl.y < 90.0f);  // passt in die flache N64-Kachel (fokussiert leicht vergrÃ¶ÃŸert)
+    float minX = 1e9f, maxX = -1e9f, minY = 1e9f, maxY = -1e9f;
+    float minV = 1e9f, maxV = -1e9f;
+    for (u32 i = 0; i < cover->vertexCount; ++i) {
+        const gfx::Vertex& v = dl.vertices()[cover->firstVertex + i];
+        minX = std::min(minX, v.x);
+        maxX = std::max(maxX, v.x);
+        minY = std::min(minY, v.y);
+        maxY = std::max(maxY, v.y);
+        minV = std::min(minV, v.v);
+        maxV = std::max(maxV, v.v);
+    }
+    CHECK(minV == doctest::Approx(64.0f / 280));
+    CHECK(maxV == doctest::Approx(216.0f / 280));
+    CHECK((maxX - minX) / (maxY - minY) == doctest::Approx(200.0 / 152.0).epsilon(0.01));
+    CHECK(maxY - minY < 90.0f);  // passt in die flache N64-Kachel (fokussiert leicht vergrößert)
 }
 
 TEST_CASE_FIXTURE(Fixture, "Zeiger im unteren Randstreifen scrollt, Fokus folgt der Kachel darunter (M23)") {
@@ -1000,12 +1018,18 @@ TEST_CASE_FIXTURE(Fixture, "Untere Taskbar Ã¼berlagert Spielauswahl bei Zeiger
 }
 
 TEST_CASE_FIXTURE(Fixture, "Platzhalter-Titeltext verschwindet sobald ein Cover geladen ist") {
+    auto atlasQuads = [](const gfx::DrawList& list) {
+        u32 n = 0;
+        for (const gfx::Batch& b : list.batches())
+            if (b.texture == 0) n += b.vertexCount / 4;
+        return n;
+    };
     const Game games[] = {Game{Console::N64, "n64/a", "Super Langer Titel Der Sonst Hervorsteht", 0, 0}};
     MainScene s(Library{games, {}, {}});
     step(s, InputFrame{});
     dl.clear();
     s.draw(ctx, dl);
-    const u32 withoutCover = dl.quadCount();
+    const u32 withoutCover = atlasQuads(dl);
 
     test::FakeCovers covers;
     CoverView cv{7, 1.0f};
@@ -1014,8 +1038,8 @@ TEST_CASE_FIXTURE(Fixture, "Platzhalter-Titeltext verschwindet sobald ein Cover 
     s.setCovers(&covers);
     dl.clear();
     s.draw(ctx, dl);
-    const u32 withCover = dl.quadCount();
-    // Ohne Cover: Hintergrund + Kachel + Platzhalter-Titeltext + Konsolen-Tag; mit Cover: Titeltext & Tag weg, +1 Cover
+    const u32 withCover = atlasQuads(dl);
+    // Ohne Cover: Hintergrund + Kachel + Platzhalter-Titeltext + Konsolen-Tag; mit Cover: Titeltext & Tag weg.
     CHECK(withCover < withoutCover);
 }
 
@@ -1069,8 +1093,8 @@ TEST_CASE_FIXTURE(Fixture, "Focus ring follows the cover silhouette, not the til
     u32 coverQuads = 0, ringQuads = 0;
     REQUIRE(batchBounds(dl, 7, false, cover, coverQuads));
     REQUIRE(batchBounds(dl, 7, true, ring, ringQuads));
-    CHECK(coverQuads == 1);
-    CHECK(ringQuads == 8);  // dilation: the cover's own alpha shape, offset in 8 directions
+    CHECK(coverQuads == 11);
+    CHECK(ringQuads == 8 * 11);  // dilation: the rounded cover's own alpha shape, offset in 8 directions
     CHECK(ring.x == doctest::Approx(cover.x - 3.0f));
     CHECK(ring.y == doctest::Approx(cover.y - 3.0f));
     CHECK(ring.w == doctest::Approx(cover.w + 6.0f));
@@ -1094,4 +1118,24 @@ TEST_CASE_FIXTURE(Fixture, "Focus ring without a cover stays the rounded tile ri
     s.draw(ctx, dl);
     for (const gfx::Batch& b : dl.batches()) CHECK_FALSE(b.silhouette);
     CHECK(accentAtlasVertices(dl, ctx.theme->accent) > 0);
+}
+
+TEST_CASE_FIXTURE(Fixture, "MainScene: clicking the Search orb button opens the title search keyboard") {
+    const Library lib = testLibrary();
+    MainScene s(lib);
+    Keyboard kb(s);
+    s.setKeyboard(&kb);
+    step(s, InputFrame{});
+    const gfx::Rect sr = s.searchRect(ctx);
+    InputFrame click;
+    click.pointerValid = true;
+    click.pointerMoved = true;
+    click.pointerX = sr.x + sr.w * 0.5f;
+    click.pointerY = sr.y + sr.h * 0.5f;
+    click.actions = 1u << static_cast<u32>(Action::Confirm);
+    const SceneRequests r = step(s, click);
+    CHECK(r.push == &kb);
+    dl.clear();
+    s.draw(ctx, dl);
+    CHECK(dl.droppedQuads() == 0);
 }

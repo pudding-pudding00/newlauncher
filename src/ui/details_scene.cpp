@@ -203,6 +203,20 @@ void DetailsScene::open(const Game& game, bool favorite, u32 lastPlayedUnix) {
     detailsInfoLine(game_, lastPlayed_, info_, sizeof info_);
 }
 
+Rect DetailsScene::coverRect() const {
+    const Rect slot{kMargin, kTop, kCoverW, kCoverH};
+    if (!hasGame_) return slot;
+    float aspect = coverAspect(game_.console);
+    const BannerView bv = banners_ != nullptr ? banners_->view(game_) : BannerView{};
+    if (bv.frame != nullptr && bv.frame->width > 0.0f && bv.frame->height > 0.0f) {
+        aspect = bv.frame->width / bv.frame->height;
+    } else if (covers_ != nullptr) {
+        const CoverView cv = covers_->view(game_);
+        if (cv.texture != 0 && cv.alpha > 0.0f && cv.aspect > 0.0f) aspect = cv.aspect;
+    }
+    return fitAspectRect(slot, 0.0f, aspect);
+}
+
 Rect DetailsScene::buttonRect([[maybe_unused]] const UiContext& ctx, int index) const {
     const float x = kMargin + kCoverW + 32.0f + static_cast<float>(index) * (kButtonW + 16.0f);
     return Rect{x, kTop + kCoverH - kButtonH, kButtonW, kButtonH};
@@ -388,47 +402,78 @@ void DetailsScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
     }
     if (!hasGame_) return;
 
-    // Cover über dem Platzhalter (Konsolenname), eingeblendet mit dem Alpha des Providers
-    const Rect cover{kMargin, kTop, kCoverW, kCoverH};
-    gfx::wiiPanel(dl, s, cover, 14, t.tile, t.barBorder);
+    // Cover / banner frame adapted to the actual cover or banner aspect ratio (no awkward empty bars).
+    constexpr float kCoverPad = 4.0f;
+    constexpr float kCoverRadius = 9.0f;
+    const Rect art = coverRect();
+    const Rect frame{art.x - kCoverPad, art.y - kCoverPad, art.w + 2.0f * kCoverPad, art.h + 2.0f * kCoverPad};
+    gfx::wiiPanel(dl, s, frame, kCoverRadius + kCoverPad, t.tile, t.barBorder);
+
     const gfx::FontFace& big = ctx.fonts->face(FontSize::Title, FontWeight::Medium);
-    const char* label = consoleLabel(game_.console);
-    const float lw = gfx::measureText(big, label);
-    gfx::drawText(dl, big, cover.x + (cover.w - lw) / 2, cover.y + cover.h / 2, label, t.accentSoftText);
     const BannerView bv = banners_ != nullptr ? banners_->view(game_) : BannerView{};
-    if (bv.frame != nullptr) {
-        // Kanal-Banner (M18) statt des Covers: 4:3 in Cover-Breite, senkrecht mittig, außen abgeschnitten.
-        const float bh = cover.w * 3.0f / 4.0f;
-        drawBanner(dl, s, Rect{cover.x, cover.y + (cover.h - bh) / 2.0f, cover.w, bh}, *bv.frame);
-    } else if (covers_ != nullptr) {
-        const CoverView cv = covers_->view(game_);
-        if (cv.texture != 0 && cv.alpha > 0.0f) {
-            const u8 a = static_cast<u8>(std::min(cv.alpha, 1.0f) * 255.0f);
-            dl.quad(cv.texture, fitAspectRect(cover, 0, cv.aspect), cv.uv, Color{255, 255, 255, a});
-        }
+    CoverView cv{};
+    float coverAlpha = 0.0f;
+    if (bv.frame == nullptr && covers_ != nullptr) {
+        cv = covers_->view(game_);
+        if (cv.texture != 0) coverAlpha = std::clamp(cv.alpha, 0.0f, 1.0f);
     }
-    // Banner (M18) 2× unter dem Cover: dort ist bis zur Infoleiste Platz, die Beschreibung behält ihre Zeilen.
-    {
-        if (bv.frame == nullptr && bv.texture != 0) {
-            const float bw = bv.width * 2.0f, bh = bv.height * 2.0f;
-            dl.quad(bv.texture, Rect{cover.x + (cover.w - bw) / 2, cover.y + cover.h + 16.0f, bw, bh}, gfx::UvRect{0, 0, 1, 1},
-                    Color{255, 255, 255, 255});
+
+    // Fade out placeholder console label as cover fades in; never draw behind an active channel banner.
+    if (bv.frame == nullptr && coverAlpha < 1.0f) {
+        const char* label = consoleLabel(game_.console);
+        const float lw = gfx::measureText(big, label);
+        Color ph = t.accentSoftText;
+        ph.a = static_cast<u8>(static_cast<float>(ph.a) * (1.0f - coverAlpha));
+        gfx::drawText(dl, big, art.x + (art.w - lw) * 0.5f, art.y + art.h * 0.5f + (big.ascent - big.descent) * 0.5f,
+                      label, ph);
+    }
+
+    if (bv.frame != nullptr) {
+        drawBanner(dl, s, art, *bv.frame);
+    } else if (cv.texture != 0 && coverAlpha > 0.0f) {
+        const u8 a = static_cast<u8>(coverAlpha * 255.0f);
+        gfx::roundTexturedRect(dl, cv.texture, art, cv.uv, kCoverRadius, Color{255, 255, 255, a});
+    }
+
+    // Static GC banner (M18) centered below the adapted cover frame when space permits.
+    if (bv.frame == nullptr && bv.texture != 0) {
+        const float bw = bv.width * 2.0f, bh = bv.height * 2.0f;
+        const float by = frame.y + frame.h + 12.0f;
+        if (by + bh + 6.0f <= ctx.height - kInfoBarH) {
+            const Rect br{art.x + (art.w - bw) * 0.5f, by, bw, bh};
+            gfx::wiiPanel(dl, s, Rect{br.x - 3.0f, br.y - 3.0f, br.w + 6.0f, br.h + 6.0f}, 7.0f, t.tile, t.barBorder);
+            gfx::roundTexturedRect(dl, bv.texture, br, gfx::UvRect{0, 0, 1, 1}, 4.0f, Color{255, 255, 255, 255});
         }
     }
 
-    // Rechte Spalte: Titel (2 Zeilen), Infozeile, Beschreibung (3 Zeilen)
-    const float x = cover.x + cover.w + 32.0f;
+    // Right column: console badge + favorite indicator, title (2 lines), metadata, divider, description.
+    const float x = kMargin + kCoverW + 32.0f;
     const float w = ctx.width - x - kMargin;
-    float y = kTop + big.ascent;
-    gfx::Line lines[3];
+    const gfx::FontFace& small = ctx.fonts->face(FontSize::Small, FontWeight::Medium);
+    const gfx::FontFace& body = ctx.fonts->face(FontSize::Body, FontWeight::Regular);
+
+    // Compact console badge pill + favorite star indicator above title.
+    const char* conTag = (game_.flags & kFlagDisc) != 0 ? tr(Str::Disc) : consoleLabel(game_.console);
+    const float tagW = gfx::measureText(small, conTag) + 16.0f;
+    const Rect tagRect{x, kTop, tagW, 20.0f};
+    gfx::roundRect(dl, s, tagRect, 10.0f, t.accentSoft);
+    gfx::drawText(dl, small, tagRect.x + 8.0f, tagRect.y + 10.0f + (small.ascent - small.descent) * 0.5f, conTag,
+                  t.accentSoftText);
+    if (favorite_) {
+        const float sx = tagRect.x + tagRect.w + 14.0f, sy = tagRect.y + 10.0f;
+        gfx::circle(dl, s, sx, sy, 9.5f, t.accentSoft);
+        drawIconStar(dl, s, sx, sy, 6.0f, t.accent);
+    }
+
+    float y = kTop + 26.0f + big.ascent;
+    gfx::Line lines[4];
     const std::string_view title(title_);
     int n = gfx::wrapText(big, title, w, std::span<gfx::Line>(lines, 2));
     for (int i = 0; i < n; ++i) {
         gfx::drawTextEllipsis(dl, big, x, y, w, title.substr(lines[i].start, lines[i].length), t.text);
         y += big.lineHeight;
     }
-    const gfx::FontFace& body = ctx.fonts->face(FontSize::Body, FontWeight::Regular);
-    y += 4.0f;
+    y += 2.0f;
     gfx::drawTextEllipsis(dl, body, x, y + body.ascent, w, info_, t.text2);
     y += body.lineHeight;
     if (stats_[0] != '\0') {
@@ -439,15 +484,24 @@ void DetailsScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
         gfx::drawTextEllipsis(dl, body, x, y + body.ascent, w, device_, t.text2);
         y += body.lineHeight;
     }
-    y += 12.0f;
-    const std::string_view desc(description_);
-    const int descLines =
-        std::max(0, (hasN64_ || hasCheats_ || hasSave_ ? 2 : 3) - (device_.empty() ? 0 : 1) - (hasCategories() ? 1 : 0) -
-                        (stats_[0] != '\0' ? 1 : 0));
-    n = gfx::wrapText(body, desc, w, std::span<gfx::Line>(lines, static_cast<std::size_t>(descLines)));
-    for (int i = 0; i < n; ++i) {
-        gfx::drawTextEllipsis(dl, body, x, y + body.ascent, w, desc.substr(lines[i].start, lines[i].length), t.text);
-        y += body.lineHeight;
+
+    // Compute remaining space above the highest interactive control row for clean description layout.
+    float controlsTop = buttonRect(ctx, 0).y;
+    if (hasCategories()) controlsTop = std::min(controlsTop, categoriesRect(ctx).y);
+    if (hasN64_ || hasCheats_ || hasSave_) controlsTop = std::min(controlsTop, cheatsRect(ctx).y);
+
+    if (!description_.empty() && y + 10.0f + body.lineHeight <= controlsTop - 6.0f) {
+        const Color div{t.barBorder.r, t.barBorder.g, t.barBorder.b, 120};
+        gfx::fillRect(dl, s, Rect{x, y + 4.0f, w, 1.0f}, div);
+        y += 10.0f;
+        const float availH = controlsTop - 6.0f - y;
+        const int maxLines = std::clamp(static_cast<int>(availH / body.lineHeight), 0, 4);
+        const std::string_view desc(description_);
+        n = gfx::wrapText(body, desc, w, std::span<gfx::Line>(lines, static_cast<std::size_t>(maxLines)));
+        for (int i = 0; i < n; ++i) {
+            gfx::drawTextEllipsis(dl, body, x, y + body.ascent, w, desc.substr(lines[i].start, lines[i].length), t.text);
+            y += body.lineHeight;
+        }
     }
 
     // N64: Startmethode zwischen Beschreibung und Knöpfen, Gründe unter den Knöpfen
@@ -458,7 +512,9 @@ void DetailsScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
         const Rect row{upper.x, upper.y, hasSave_ ? (fullW - 112.0f - 12.0f) : fullW, kMethodH};
         const bool focused = focus_ == kFocusMethod;
         gfx::wiiButton(dl, s, row, kMethodH / 2, focused ? t.tileFocus : t.tile, t.barBorder, focused, t.accent);
-        gfx::drawTextEllipsis(dl, body, row.x + 14, row.y + row.h / 2 + (body.ascent - body.descent) / 2, row.w - 28, method_, t.text);
+        const std::string methodDisplay = focused ? ("< " + std::string(method_) + " >") : std::string(method_);
+        gfx::drawTextEllipsis(dl, body, row.x + 14, row.y + row.h / 2 + (body.ascent - body.descent) / 2, row.w - 28,
+                              methodDisplay, t.text);
         if (hint_[0] != '\0')
             gfx::drawTextEllipsis(dl, body, b0.x, b0.y + kButtonH + 12 + body.ascent, w, hint_, t.text2);
     }

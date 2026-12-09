@@ -87,4 +87,13 @@ void DrawList::quadVerts(TextureId tex, const Vertex (&src)[4]) {
     }
 }
 
+void DrawList::silhouetteVerts(TextureId tex, const Vertex (&src)[4]) {
+    Vertex* v = reserve(tex, true);
+    if (v == nullptr) return;
+    for (int i = 0; i < 4; ++i) {
+        v[i] = src[i];
+        if (alpha_ < 1.0f) v[i].color.a = static_cast<u8>(static_cast<float>(v[i].color.a) * alpha_ + 0.5f);
+    }
+}
+
 }  // namespace nl::gfx

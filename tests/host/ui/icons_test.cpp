@@ -31,6 +31,7 @@ TEST_CASE("procedural Wii-era icons render in a single UI-atlas batch") {
     drawIconDisc(dl, kShapes, 160, 100, fg, bg);
     drawIconBack(dl, kShapes, 200, 100, fg);
     drawIconPlay(dl, kShapes, 240, 100, 6.0f, fg);
+    drawIconSearch(dl, kShapes, 280, 100, fg, bg);
     for (int cat = 0; cat < 6; ++cat) {
         drawIconSettingsCategory(dl, kShapes, cat, 40.0f + static_cast<float>(cat) * 40.0f, 160.0f, fg, bg);
     }

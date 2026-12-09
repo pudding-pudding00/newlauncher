@@ -93,13 +93,14 @@ public:
     const char* infoTitle() const;
     const char* infoLineText() const;
     gfx::Rect homeRect(const UiContext& ctx) const;
+    gfx::Rect searchRect(const UiContext& ctx) const;
     gfx::Rect wifiRect(const UiContext& ctx) const;
     gfx::Rect gearRect(const UiContext& ctx) const;
     gfx::Rect barRect(int index) const;
     void drawTile(const UiContext& ctx, gfx::DrawList& dl, int index, gfx::Rect r, bool focused) const;
 
 private:
-    enum class Hover : u8 { None, Home, Gear, Bar, Wifi, InfoBar };
+    enum class Hover : u8 { None, Home, Search, Gear, Bar, Wifi, InfoBar };
 
     void selectBar(int index, float width, float height);
     void applyCurrentFilter(std::string_view keepKey);

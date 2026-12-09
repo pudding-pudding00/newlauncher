@@ -95,7 +95,9 @@ void BannerService::takeChannel(ChannelBanner& banner, const BannerPlan& plan) {
     start_ = std::move(banner.start);
     loop_ = std::move(banner.loop);
     player_.reset(start_ ? &*start_ : nullptr, loop_ ? &*loop_ : nullptr);
-    quads_ = buildQuads(layout_, initialState(layout_));
+    std::vector<PaneState> state = initialState(layout_);
+    player_.apply(layout_, state);
+    quads_ = buildQuads(layout_, state);
     u32 pictures = 0;
     for (const LytPane& p : layout_.panes) pictures += p.isPicture ? 1 : 0;
     frame_ = ui::BannerFrame{layout_.width, layout_.height, quads_};
@@ -133,9 +135,8 @@ void BannerService::animate() {
         player_.advance(frames < kAnimMaxStep ? frames : kAnimMaxStep);
     }
     animTicks_ = now;
-    const Anim* a = player_.current();
     std::vector<PaneState> state = initialState(layout_);
-    applyAnim(layout_, *a, player_.frame(), state);
+    player_.apply(layout_, state);
     quads_ = buildQuads(layout_, state);
     frame_.quads = quads_;
 }

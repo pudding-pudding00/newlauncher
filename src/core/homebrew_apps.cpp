@@ -310,4 +310,47 @@ Result<HomebrewLaunch> planHomebrewLaunch(FileSystem& fs, const HomebrewApp& app
     return Result<HomebrewLaunch>::ok(std::move(out));
 }
 
+namespace {
+
+constexpr int kMaxUninstallDepth = 16;
+
+bool isSafeDirName(std::string_view name) {
+    if (name.empty() || name == "." || name == "..") return false;
+    for (char c : name) {
+        if (c == '/' || c == '\\' || c == ':' || static_cast<unsigned char>(c) < 0x20) return false;
+    }
+    return true;
+}
+
+Result<void> removeDirRecursive(FileSystem& fs, const std::string& dir, int depth) {
+    if (depth > kMaxUninstallDepth) return Result<void>::err(Error{ErrorCode::InvalidData, "too deep"});
+    auto listed = fs.list(dir);
+    if (!listed.isOk()) {
+        if (listed.error().code == ErrorCode::NotFound) return Result<void>::ok();
+        return Result<void>::err(listed.error());
+    }
+    for (const DirEntry& e : listed.value()) {
+        const std::string child = joinPath(dir, e.name);
+        if (e.isDir) {
+            if (auto r = removeDirRecursive(fs, child, depth + 1); !r.isOk()) return r;
+        } else {
+            if (auto r = fs.removeFile(child); !r.isOk()) return r;
+        }
+    }
+    return fs.removeFile(dir);
+}
+
+}  // namespace
+
+Result<void> uninstallHomebrewApp(FileSystem& fs, const HomebrewApp& app) {
+    const std::string root = normalizeRoot(app.device);
+    if (root.empty() || !isSafeDirName(app.dirName) || isSelfFolder(app.dirName)) {
+        return Result<void>::err(Error{ErrorCode::InvalidData, "invalid app path"});
+    }
+    const std::string appDir = joinPath(joinPath(root, "apps"), app.dirName);
+    auto check = fs.list(appDir);
+    if (!check.isOk()) return Result<void>::err(check.error());
+    return removeDirRecursive(fs, appDir, 0);
+}
+
 }  // namespace nl

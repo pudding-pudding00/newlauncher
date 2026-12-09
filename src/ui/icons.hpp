@@ -37,6 +37,7 @@ void drawIconDisc(gfx::DrawList& dl, const gfx::AtlasShapes& s, float cx, float 
 // Small UI action icons (buttons & navigation).
 void drawIconBack(gfx::DrawList& dl, const gfx::AtlasShapes& s, float cx, float cy, Color fg);
 void drawIconPlay(gfx::DrawList& dl, const gfx::AtlasShapes& s, float cx, float cy, float radius, Color fg);
+void drawIconSearch(gfx::DrawList& dl, const gfx::AtlasShapes& s, float cx, float cy, Color fg, Color bg);
 
 // Settings hub category icons (0=Appearance, 1=Library, 2=Games, 3=Saves, 4=Network, 5=System).
 void drawIconSettingsCategory(gfx::DrawList& dl, const gfx::AtlasShapes& s, int categoryIndex, float cx, float cy,

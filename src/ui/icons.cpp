@@ -191,6 +191,15 @@ void drawIconPlay(gfx::DrawList& dl, const gfx::AtlasShapes& s, float cx, float 
                       cx - radius * 0.65f, cy + radius * 0.85f, fg);
 }
 
+void drawIconSearch(gfx::DrawList& dl, const gfx::AtlasShapes& s, float cx, float cy, Color fg, Color bg) {
+    // Crisp magnifying glass: outer ring, inner lens cutout, angled rounded handle.
+    const float lx = cx - 2.0f, ly = cy - 2.0f;
+    gfx::circle(dl, s, lx, ly, 6.4f, fg);
+    gfx::circle(dl, s, lx, ly, 4.0f, bg);
+    gfx::fillQuadRotated(dl, s, cx + 4.4f, cy + 4.4f, 7.6f, 2.6f, kPi * 0.25f, fg);
+    gfx::circle(dl, s, cx + 7.0f, cy + 7.0f, 1.3f, fg);
+}
+
 void drawIconSettingsCategory(gfx::DrawList& dl, const gfx::AtlasShapes& s, int categoryIndex, float cx, float cy,
                               Color fg, Color bg) {
     switch (categoryIndex) {

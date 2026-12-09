@@ -129,6 +129,59 @@ void fillQuadRotated(DrawList& dl, const AtlasShapes& s, float cx, float cy, flo
     dl.quadVerts(0, verts);
 }
 
+void roundTexturedRect(DrawList& dl, TextureId tex, Rect r, UvRect uv, float radius, Color c, bool silhouette) {
+    if (r.w <= 0.0f || r.h <= 0.0f) return;
+    const float maxR = (r.w < r.h ? r.w : r.h) * 0.5f;
+    if (radius > maxR) radius = maxR;
+    if (radius <= 0.0f) {
+        if (silhouette) dl.silhouette(tex, r, uv, c);
+        else dl.quad(tex, r, uv, c);
+        return;
+    }
+
+    const float x0 = r.x, y0 = r.y, x1 = r.x + r.w, y1 = r.y + r.h;
+    const float invW = 1.0f / r.w, invH = 1.0f / r.h;
+    const float du = uv.u1 - uv.u0, dv = uv.v1 - uv.v0;
+    auto vtx = [&](float x, float y) -> Vertex {
+        return Vertex{x, y, uv.u0 + (x - x0) * invW * du, uv.v0 + (y - y0) * invH * dv, c};
+    };
+    auto emit = [&](const Vertex (&verts)[4]) {
+        if (silhouette) dl.silhouetteVerts(tex, verts);
+        else dl.quadVerts(tex, verts);
+    };
+    auto emitRect = [&](float ax, float ay, float bx, float by) {
+        if (bx <= ax || by <= ay) return;
+        const Vertex verts[4] = {vtx(ax, ay), vtx(bx, ay), vtx(bx, by), vtx(ax, by)};
+        emit(verts);
+    };
+
+    // 3 interior strips covering the non-corner area.
+    emitRect(x0 + radius, y0, x1 - radius, y1);
+    emitRect(x0, y0 + radius, x0 + radius, y1 - radius);
+    emitRect(x1 - radius, y0 + radius, x1, y1 - radius);
+
+    // 4 smooth quarter-circle corners (4 segments = 2 convex quads per corner, 22.5 deg steps).
+    static constexpr float kCos[5] = {1.0f, 0.92387953f, 0.70710678f, 0.38268343f, 0.0f};
+    static constexpr float kSin[5] = {0.0f, 0.38268343f, 0.70710678f, 0.92387953f, 1.0f};
+    const float corners[4][4] = {
+        {x0 + radius, y0 + radius, -1.0f, -1.0f},  // top-left
+        {x1 - radius, y0 + radius, 1.0f, -1.0f},   // top-right
+        {x1 - radius, y1 - radius, 1.0f, 1.0f},    // bottom-right
+        {x0 + radius, y1 - radius, -1.0f, 1.0f},   // bottom-left
+    };
+    for (const auto& cn : corners) {
+        const Vertex center = vtx(cn[0], cn[1]);
+        Vertex arc[5];
+        for (int k = 0; k < 5; ++k) {
+            arc[k] = vtx(cn[0] + cn[2] * radius * kCos[k], cn[1] + cn[3] * radius * kSin[k]);
+        }
+        const Vertex q0[4] = {center, arc[0], arc[1], arc[2]};
+        const Vertex q1[4] = {center, arc[2], arc[3], arc[4]};
+        emit(q0);
+        emit(q1);
+    }
+}
+
 void wiiButton(DrawList& dl, const AtlasShapes& s, Rect r, float radius, Color fill, Color border, bool focused,
                Color glow) {
     if (r.w <= 0.0f || r.h <= 0.0f) return;

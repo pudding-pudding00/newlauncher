@@ -106,3 +106,20 @@ TEST_CASE("banner_scene: falsche Zustandsanzahl → leer") {
     const Layout l = parse({test::pane("pic1", "pic", 0, 0, 4, 4)});
     CHECK(buildQuads(l, {}).empty());
 }
+
+TEST_CASE("banner_scene: 3D RotY and RotX foreshorten projected quads") {
+    PaneSpec p = test::pane("pic1", "pic", 0, 0, 40, 20);
+    p.f[4] = 60.0f;  // rot.y = 60 deg -> cos(60) = 0.5 along X
+    auto q = quads(parse({p}));
+    REQUIRE(q.size() == 1);
+    near(q[0].pos[0], {-10, 10});
+    near(q[0].pos[1], {10, 10});
+
+    PaneSpec px = test::pane("pic1", "pic", 0, 0, 40, 20);
+    px.f[3] = 60.0f;  // rot.x = 60 deg -> cos(60) = 0.5 along Y
+    q = quads(parse({px}));
+    REQUIRE(q.size() == 1);
+    near(q[0].pos[0], {-20, 5});
+    near(q[0].pos[2], {-20, -5});
+}
+

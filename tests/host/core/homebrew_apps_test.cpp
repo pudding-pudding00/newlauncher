@@ -107,3 +107,31 @@ TEST_CASE("homebrew_apps: planHomebrewLaunch validates DOL and packs argv with m
     app.dolPath = "sd:/apps/bad/boot.dol";
     CHECK_FALSE(planHomebrewLaunch(fs, app).isOk());
 }
+
+TEST_CASE("homebrew_apps: uninstallHomebrewApp deletes app tree and blocks self/traversal") {
+    MemFileSystem fs;
+    fs.addFile("sd:/apps/tool/boot.dol", bytesOf("dol"));
+    fs.addFile("sd:/apps/tool/meta.xml", bytesOf("<app/>"));
+    fs.addFile("sd:/apps/tool/data/cfg.ini", bytesOf("k=v"));
+    fs.addFile("sd:/apps/other/boot.dol", bytesOf("keep"));
+
+    HomebrewApp app;
+    app.dirName = "tool";
+    app.device = "sd:";
+    app.dolPath = "sd:/apps/tool/boot.dol";
+    app.name = "Tool";
+
+    CHECK(uninstallHomebrewApp(fs, app).isOk());
+    CHECK(fs.filesUnder("sd:/apps/tool").empty());
+    CHECK(fs.file("sd:/apps/other/boot.dol") != nullptr);
+
+    // Self folders and traversal must be rejected.
+    HomebrewApp selfApp = app;
+    selfApp.dirName = "rivo";
+    CHECK_FALSE(uninstallHomebrewApp(fs, selfApp).isOk());
+    selfApp.dirName = "newlauncher";
+    CHECK_FALSE(uninstallHomebrewApp(fs, selfApp).isOk());
+    selfApp.dirName = "../other";
+    CHECK_FALSE(uninstallHomebrewApp(fs, selfApp).isOk());
+}
+

@@ -561,9 +561,16 @@
     X(HomebrewTitle, "Homebrew-Apps", "Homebrew Apps") \
     X(HomebrewEmpty, "Keine weiteren Homebrew-Apps in sd:/apps oder usb:/apps gefunden.", \
       "No other homebrew apps found in sd:/apps or usb:/apps.") \
-    X(HomebrewHelp, "▲▼ Auswählen · A Starten · B Zurück", "▲▼ Select · A Launch · B Back") \
+    X(HomebrewHelp, "▲▼ Auswählen · A Optionen · B Zurück", "▲▼ Select · A Options · B Back") \
     X(HomebrewLaunchFailed, "Homebrew-Start fehlgeschlagen: %s", "Homebrew launch failed: %s") \
     X(HomebrewBy, "von %s", "by %s") \
+    X(HomebrewActionLaunch, "Starten", "Launch") \
+    X(HomebrewActionUninstall, "Deinstallieren", "Uninstall") \
+    X(HomebrewConfirmTitle, "App deinstallieren?", "Uninstall app?") \
+    X(HomebrewConfirmBody, "\"%s\" dauerhaft löschen? Der Ordner %s wird entfernt.", \
+      "Permanently delete \"%s\"? The folder %s will be removed.") \
+    X(HomebrewUninstallFailed, "Deinstallation fehlgeschlagen: %s", "Uninstall failed: %s") \
+    X(HomebrewUninstalled, "\"%s\" deinstalliert.", "Uninstalled \"%s\".") \
     X(PriiloaderMigrateTitle, "Priiloader aktualisieren", "Update Priiloader") \
     X(PriiloaderMigrateBody, \
       "Im Priiloader ist noch eine alte Rivo-Datei statt des Forwarders installiert.\n" \

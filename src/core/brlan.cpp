@@ -262,7 +262,7 @@ u64 animWork(const Layout& l, const Anim& a) {
 void AnimPlayer::reset(const Anim* start, const Anim* loop) {
     start_ = start;
     loop_ = loop;
-    current_ = start != nullptr ? start : loop;
+    current_ = (start != nullptr && (start->frames > 0 || loop == nullptr)) ? start : loop;
     frame_ = 0;
 }
 
@@ -287,5 +287,13 @@ void AnimPlayer::advance(float frames) {
 }
 
 void AnimPlayer::step() { advance(1.0f); }
+
+void AnimPlayer::apply(const Layout& l, std::vector<PaneState>& state) const {
+    if (current_ == nullptr) return;
+    if (start_ != nullptr && current_ == loop_) {
+        applyAnim(l, *start_, static_cast<float>(start_->frames), state);
+    }
+    applyAnim(l, *current_, frame_, state);
+}
 
 }  // namespace nl

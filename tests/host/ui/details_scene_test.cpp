@@ -272,11 +272,18 @@ TEST_CASE_FIXTURE(Fixture, "Details: großes Cover aus dem Provider, angefordert
     for (const gfx::Batch& b : dl.batches())
         if (b.texture == 9) cover = &b;
     REQUIRE(cover != nullptr);
-    const gfx::Vertex& tl = dl.vertices()[cover->firstVertex];
-    const gfx::Vertex& br = dl.vertices()[cover->firstVertex + 2];
-    CHECK(br.x - tl.x == doctest::Approx(200.0));
-    CHECK(br.y - tl.y == doctest::Approx(280.0));
-    CHECK(tl.color.a == 255);
+    CHECK(cover->vertexCount == 11 * 4);
+    float minX = 1e9f, maxX = -1e9f, minY = 1e9f, maxY = -1e9f;
+    for (u32 i = 0; i < cover->vertexCount; ++i) {
+        const gfx::Vertex& v = dl.vertices()[cover->firstVertex + i];
+        minX = std::min(minX, v.x);
+        maxX = std::max(maxX, v.x);
+        minY = std::min(minY, v.y);
+        maxY = std::max(maxY, v.y);
+        CHECK(v.color.a == 255);
+    }
+    CHECK(maxX - minX == doctest::Approx(200.0));
+    CHECK(maxY - minY == doctest::Approx(280.0));
 }
 
 TEST_CASE_FIXTURE(Fixture, "Klänge: A auf Cover öffnet Details mit Open; Details: rechts Move, B Back, A Confirm") {
@@ -478,12 +485,19 @@ TEST_CASE_FIXTURE(Fixture, "Details: GC-Spiel möchte ein Banner und zeichnet es
     for (const gfx::Batch& bt : dl.batches()) {
         if (bt.texture != gfx::kBannerTextureBase) continue;
         found = true;
-        REQUIRE(bt.vertexCount == 4);
-        const gfx::Vertex* v = &dl.vertices()[bt.firstVertex];
-        CHECK(v[2].x - v[0].x == doctest::Approx(192));
-        CHECK(v[2].y - v[0].y == doctest::Approx(64));
-        CHECK(v[0].y >= 32 + 280);   // unter dem Cover
-        CHECK(v[2].y <= 480 - 72);   // über der Infoleiste
+        REQUIRE(bt.vertexCount == 11 * 4);
+        float minX = 1e9f, maxX = -1e9f, minY = 1e9f, maxY = -1e9f;
+        for (u32 i = 0; i < bt.vertexCount; ++i) {
+            const gfx::Vertex& v = dl.vertices()[bt.firstVertex + i];
+            minX = std::min(minX, v.x);
+            maxX = std::max(maxX, v.x);
+            minY = std::min(minY, v.y);
+            maxY = std::max(maxY, v.y);
+        }
+        CHECK(maxX - minX == doctest::Approx(192));
+        CHECK(maxY - minY == doctest::Approx(64));
+        CHECK(minY >= 32 + 280);     // unter dem Cover
+        CHECK(maxY <= 480 - 72);     // über der Infoleiste
     }
     CHECK(found);
 }
@@ -528,4 +542,30 @@ TEST_CASE_FIXTURE(Fixture, "Details: Kanal-Banner-Bild ersetzt das Cover, 4:3 im
         CHECK(v[0].y == doctest::Approx(32 + 65));       // senkrecht mittig: (280 − 150) / 2
     }
     CHECK(found);
+}
+
+TEST_CASE_FIXTURE(Fixture, "Details: N64 and GBA coverRect adapts to actual cover aspect ratio") {
+    DetailsScene d;
+    // N64 placeholder uses 10:7 landscape -> 200 x 140 centered vertically.
+    d.open(kSm64, false, 0);
+    gfx::Rect r = d.coverRect();
+    CHECK(r.w == doctest::Approx(200.0f));
+    CHECK(r.h == doctest::Approx(140.0f));
+    CHECK(r.y == doctest::Approx(32.0f + 70.0f));
+
+    // Loaded N64 cover with actual 512x357 aspect (~1.434) adapts to exact cover dimensions.
+    test::FakeCovers covers;
+    CoverView cv{11, 1.0f};
+    cv.aspect = 512.0f / 357.0f;
+    covers.views[kSm64.key] = cv;
+    d.setCovers(&covers);
+    r = d.coverRect();
+    CHECK(r.w == doctest::Approx(200.0f));
+    CHECK(r.h == doctest::Approx(200.0f * 357.0f / 512.0f));
+
+    // GBA square cover uses 1:1 -> 200 x 200.
+    d.open(Game{Console::Gba, "gba/mc.gba", "Minish Cap", 2004, 1}, false, 0);
+    r = d.coverRect();
+    CHECK(r.w == doctest::Approx(200.0f));
+    CHECK(r.h == doctest::Approx(200.0f));
 }

@@ -6,20 +6,54 @@
 namespace nl {
 
 namespace {
-// Affine 2×3-Matrix: x' = a·x + b·y + tx, y' = c·x + d·y + ty.
+// Affine 3x4 matrix (row-major) for full XYZ pane transforms, projected orthographically to XY.
 struct Mtx {
-    float a = 1, b = 0, c = 0, d = 1, tx = 0, ty = 0;
-    Vec2 apply(Vec2 p) const { return {a * p.x + b * p.y + tx, c * p.x + d * p.y + ty}; }
+    float m[3][4] = {{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}};
+    Vec2 apply(Vec2 p) const {
+        return {m[0][0] * p.x + m[0][1] * p.y + m[0][3], m[1][0] * p.x + m[1][1] * p.y + m[1][3]};
+    }
 };
-Mtx mul(const Mtx& m, const Mtx& n) {  // m · n
-    return {m.a * n.a + m.b * n.c, m.a * n.b + m.b * n.d, m.c * n.a + m.d * n.c, m.c * n.b + m.d * n.d,
-            m.a * n.tx + m.b * n.ty + m.tx, m.c * n.tx + m.d * n.ty + m.ty};
+Mtx mul(const Mtx& a, const Mtx& b) {
+    Mtx r{};
+    for (int i = 0; i < 3; ++i) {
+        for (int j = 0; j < 3; ++j) {
+            r.m[i][j] = a.m[i][0] * b.m[0][j] + a.m[i][1] * b.m[1][j] + a.m[i][2] * b.m[2][j];
+        }
+        r.m[i][3] = a.m[i][0] * b.m[0][3] + a.m[i][1] * b.m[1][3] + a.m[i][2] * b.m[2][3] + a.m[i][3];
+    }
+    return r;
 }
-// Pane-Matrix: erst skalieren, dann um z drehen (Grad, gegen den Uhrzeigersinn), dann verschieben.
+// Pane local matrix: Scale(x, y, 1), then RotateX -> RotateY -> RotateZ (degrees, CCW), then Translate(x, y, z).
 Mtx local(const PaneState& s) {
-    const float r = s.rot.z * std::numbers::pi_v<float> / 180.0f;
-    const float cs = std::cos(r), sn = std::sin(r);
-    return {cs * s.scale.x, -sn * s.scale.y, sn * s.scale.x, cs * s.scale.y, s.trans.x, s.trans.y};
+    constexpr float kDegToRad = std::numbers::pi_v<float> / 180.0f;
+    const float rx = s.rot.x * kDegToRad, ry = s.rot.y * kDegToRad, rz = s.rot.z * kDegToRad;
+    const float cx = std::cos(rx), sx = std::sin(rx);
+    const float cy = std::cos(ry), sy = std::sin(ry);
+    const float cz = std::cos(rz), sz = std::sin(rz);
+    // R = Rz * Ry * Rx
+    const float r00 = cz * cy;
+    const float r01 = cz * sy * sx - sz * cx;
+    const float r02 = cz * sy * cx + sz * sx;
+    const float r10 = sz * cy;
+    const float r11 = sz * sy * sx + cz * cx;
+    const float r12 = sz * sy * cx - cz * sx;
+    const float r20 = -sy;
+    const float r21 = cy * sx;
+    const float r22 = cy * cx;
+    Mtx out{};
+    out.m[0][0] = r00 * s.scale.x;
+    out.m[0][1] = r01 * s.scale.y;
+    out.m[0][2] = r02;
+    out.m[0][3] = s.trans.x;
+    out.m[1][0] = r10 * s.scale.x;
+    out.m[1][1] = r11 * s.scale.y;
+    out.m[1][2] = r12;
+    out.m[1][3] = s.trans.y;
+    out.m[2][0] = r20 * s.scale.x;
+    out.m[2][1] = r21 * s.scale.y;
+    out.m[2][2] = r22;
+    out.m[2][3] = s.trans.z;
+    return out;
 }
 u8 mul8(u32 x, u32 y) { return static_cast<u8>(x * y / 255); }
 

@@ -2,6 +2,7 @@
 #include "core/zip_reader.hpp"
 #include <doctest/doctest.h>
 #include <cstdio>
+#include <cstdlib>
 #include <string>
 #include <vector>
 using namespace nl;
@@ -71,8 +72,12 @@ TEST_CASE("zip aus dem Speicher: abgeschnittenes Archiv") {
 
 TEST_CASE("ZipWriter: Beispiel für die Python-Prüfung schreiben") {
     const std::vector<u8> zip = sampleZip();
-    if (FILE* f = std::fopen("zip_writer_sample.zip", "wb")) {  // Arbeitsordner = build/host (ctest)
-        std::fwrite(zip.data(), 1, zip.size(), f);
-        std::fclose(f);
-    }
+    const char* envOut = std::getenv("NL_ZIP_SAMPLE_OUT");
+    const std::string path = (envOut && *envOut)
+                                 ? std::string(envOut)
+                                 : std::string(NL_HOST_BUILD_DIR) + "/zip_writer_sample.zip";
+    FILE* f = std::fopen(path.c_str(), "wb");
+    REQUIRE(f != nullptr);
+    CHECK(std::fwrite(zip.data(), 1, zip.size(), f) == zip.size());
+    std::fclose(f);
 }

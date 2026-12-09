@@ -184,7 +184,7 @@ TEST_CASE("infoLine") {
     CHECK(infoLine(Game{Console::N64, "k", "t", 1998, 1}, buf, 0) == 0);
 }
 
-TEST_CASE("formatClock") {
+TEST_CASE("layout: formatClock") {
     char buf[8];
     formatClock(0, buf, sizeof buf); CHECK(std::string_view(buf) == "00:00");
     formatClock(1182, buf, sizeof buf); CHECK(std::string_view(buf) == "19:42");

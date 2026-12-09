@@ -495,7 +495,9 @@ else()
     target_include_directories(nl_host_tests PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/third_party
         ${CMAKE_CURRENT_SOURCE_DIR}/tests/host)
-    target_compile_definitions(nl_host_tests PRIVATE DOCTEST_CONFIG_NO_EXCEPTIONS_BUT_WITH_ALL_ASSERTS)
+    target_compile_definitions(nl_host_tests PRIVATE
+        DOCTEST_CONFIG_NO_EXCEPTIONS_BUT_WITH_ALL_ASSERTS
+        NL_HOST_BUILD_DIR="${CMAKE_CURRENT_BINARY_DIR}")
     target_link_libraries(nl_host_tests PRIVATE nl_core)
     nl_apply_flags(nl_host_tests)
 

@@ -984,7 +984,7 @@ def start(fake: FakeDrive, ssl_context: ssl.SSLContext | None = None, port: int 
         if ssl_context.minimum_version < ssl.TLSVersion.TLSv1_2:
             ssl_context.minimum_version = ssl.TLSVersion.TLSv1_2
         server.socket = ssl_context.wrap_socket(server.socket, server_side=True)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+    threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
 
     def offline() -> None:  # läuft in einem Handler-Thread, nie in serve_forever selbst
         server.shutdown()

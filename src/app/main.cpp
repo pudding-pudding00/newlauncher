@@ -107,6 +107,7 @@
 #include "platform/pairing_server.hpp"
 #include "platform/remote_server.hpp"
 #include "platform/nand_titles.hpp"
+#include "platform/boot_tasks_worker.hpp"
 #include "platform/scan_worker.hpp"
 #include "platform/std_fs.hpp"
 #include "platform/storage.hpp"
@@ -690,20 +691,27 @@ int main(int argc, char** argv) {
         in.wii64Dol = wii64Dol;
         return in;
     };
+    nl::platform::BootTasksWorker bootTasks;
+    [[maybe_unused]] bool bootTasksStarted = false;
+    [[maybe_unused]] bool priiloaderPromptPending = false;
     std::vector<nl::ChannelInfo> channels;  // Namen erst beim ersten Öffnen des VC-Dialogs oder Auto-Match
     bool channelsLoaded = false;
-    [[maybe_unused]] bool vcAutoMapRan = false;
-    auto ensureChannelsLoaded = [&]() {
-        if (channelsLoaded) return;
-        channels = nl::platform::loadChannelNames(installedTitles, nl::platform::bannerLangFor(nl::ui::language()));
-        channelsLoaded = true;
+    auto hasUnmappedN64 = [&]() -> bool {
+        if (installedTitles.empty()) return false;
+        for (const nl::Game& g : store.games()) {
+            if (g.console != nl::Console::N64 || g.key == nullptr) continue;
+            if (!vcMapping.titleFor(g.key).has_value()) return true;
+        }
+        return false;
+    };
+    auto logLoadedChannels = [&]() {
         nl::log::line("NL_VC_CHANNELS n=%u", static_cast<unsigned>(channels.size()));
         for (const nl::ChannelInfo& c : channels)
             nl::log::line("NL_VC_CHANNEL %s %s", nl::formatTitleId(c.titleId).c_str(),
                           nl::channelDisplayName(c).c_str());
     };
-    auto autoMapN64Vc = [&]() {
-        if (installedTitles.empty()) return;
+    auto mapN64VcFromLoadedChannels = [&]() {
+        if (!channelsLoaded || installedTitles.empty()) return;
         std::vector<nl::VcGameRef> n64Games;
         bool anyUnmapped = false;
         for (const nl::Game& g : store.games()) {
@@ -712,7 +720,6 @@ int main(int argc, char** argv) {
             if (!vcMapping.titleFor(g.key).has_value()) anyUnmapped = true;
         }
         if (!anyUnmapped) return;
-        ensureChannelsLoaded();
         const std::size_t added = nl::autoMapVcChannels(vcMapping, n64Games, channels);
         if (added == 0) return;
         std::string text = vcMapping.serialize(vcMapText);
@@ -721,6 +728,20 @@ int main(int argc, char** argv) {
         }
         nl::log::line("NL_VCMAP_AUTO added=%u total=%u", static_cast<unsigned>(added),
                       static_cast<unsigned>(vcMapping.size()));
+    };
+    std::function<void()> drainBootTasks;
+    auto ensureChannelsLoaded = [&]() {
+        if (channelsLoaded) return;
+        if (bootTasks.running() && drainBootTasks) drainBootTasks();
+        if (channelsLoaded) return;
+        channels = nl::platform::loadChannelNames(installedTitles, nl::platform::bannerLangFor(nl::ui::language()));
+        channelsLoaded = true;
+        logLoadedChannels();
+    };
+    auto autoMapN64Vc = [&]() {
+        if (!hasUnmappedN64()) return;
+        ensureChannelsLoaded();
+        mapN64VcFromLoadedChannels();
     };
     // Ein Index je Gerät (Spec v2 5.2); store hält die zusammengeführte Sicht.
     std::vector<nl::DeviceIndex> deviceIndexes;
@@ -1266,6 +1287,7 @@ int main(int argc, char** argv) {
     // Einmal je Sitzung: ISFS öffnen und den Rechte-Patch versuchen; ohne Patch bleibt der echte NAND gesperrt.
     bool nandTried = false, nandOk = false;
     auto ensureNand = [&]() {
+        if (bootTasks.running() && drainBootTasks) drainBootTasks();
         if (nandTried) return nandOk;
         nandTried = true;
         ISFS_Initialize();  // idempotent; nand_titles hält ISFS ohnehin offen
@@ -1510,6 +1532,7 @@ int main(int argc, char** argv) {
         }
         nl::log::line("NL_LAUNCH %s", key.c_str());
         worker.cancelAndJoin();  // der Scan liest sonst parallel von der Karte
+        bootTasks.join();
         discDrive.shutdown();
         net.join();
         coverClearWorker.cancel();  // M24: nicht auf das ganze Löschen warten
@@ -1622,8 +1645,70 @@ int main(int argc, char** argv) {
         const std::vector<std::string> roots = coverRootsOf(store.devices());
         // M22: Retro-Boxarts von libretro-thumbnails; [debug] cover_url ersetzt im Smoke beide Quellen.
         const std::string retroBase = config.debugCoverUrl.empty() ? config.retroCoverBase : config.debugCoverUrl;
+        std::vector<std::string> regions;
+        for (std::string_view r : nl::coverRegions(config.coverRegion, nl::platform::systemCoverRegion()))
+            regions.emplace_back(r);
+        const std::string base = config.debugCoverUrl.empty() ? config.coverBase : config.debugCoverUrl;
+        if (silent) {
+            struct CoverGameSnap {
+                nl::Console console;
+                std::string key, title, root;
+                bool favorite;
+                u32 lastPlayed;
+            };
+            std::vector<CoverGameSnap> snaps;
+            snaps.reserve(store.games().size());
+            for (const nl::Game& g : store.games()) {
+                if (g.device >= roots.size() || g.key == nullptr) continue;
+                snaps.push_back({g.console, g.key, g.title != nullptr ? g.title : g.key, roots[g.device],
+                                 store.isFavorite(g.key), store.lastPlayed(g.key)});
+            }
+            std::vector<std::string> uniqRoots = nl::uniqueRoots(roots);
+            auto collector = [&fs, snaps = std::move(snaps), uniqRoots = std::move(uniqRoots),
+                              retroBase](std::size_t& skippedOut) -> std::vector<nl::CoverJob> {
+                std::vector<nl::CoverJob> jobs;
+                std::size_t skipped = 0;
+                for (const std::string& root : uniqRoots) {
+                    std::vector<nl::Game> gameVals;
+                    std::vector<nl::CoverOrderMeta> metas;
+                    for (const CoverGameSnap& s : snaps) {
+                        if (s.root != root) continue;
+                        nl::Game g{};
+                        g.console = s.console;
+                        g.key = s.key.c_str();
+                        g.title = s.title.c_str();
+                        gameVals.push_back(g);
+                        metas.push_back({s.favorite, s.lastPlayed});
+                    }
+                    if (gameVals.empty()) continue;
+                    std::vector<const nl::Game*> games;
+                    games.reserve(gameVals.size());
+                    for (const nl::Game& g : gameVals) games.push_back(&g);
+                    const auto present = nl::existingCoverFiles(fs, root, !retroBase.empty());
+                    std::unordered_set<std::string> skip;
+                    const std::string listPath = nl::missingListPath(root);
+                    for (std::string& s : nl::parseMissingList(readText(fs, listPath.c_str(), 256u * 1024)))
+                        skip.insert(std::move(s));
+                    skipped += skip.size();
+                    const nl::Game* basePtr = gameVals.data();
+                    auto part = nl::coverDownloadJobs(
+                        games, [&](const std::string& path) { return present.count(path) > 0; }, root, retroBase, &skip,
+                        [&](const nl::Game& g) { return metas[static_cast<std::size_t>(&g - basePtr)]; });
+                    for (nl::CoverJob& j : part) jobs.push_back(std::move(j));
+                }
+                nl::orderCoverJobs(jobs);
+                skippedOut = skipped;
+                return jobs;
+            };
+            if (!net.startDeferred(fs, std::move(collector), std::move(regions), base)) {
+                nl::log::line("NL_WARN Netz-Thread startet nicht");
+                return;
+            }
+            coverRunSilent = true;
+            coverToastDone = ~0u;
+            return;
+        }
         std::vector<nl::CoverJob> jobs;
-        std::size_t skipped = 0;
         for (const std::string& root : nl::uniqueRoots(roots)) {
             std::vector<const nl::Game*> games;
             for (const nl::Game& g : store.games())
@@ -1631,40 +1716,23 @@ int main(int argc, char** argv) {
             if (games.empty()) continue;
             // je Konsolenordner ein list() statt zwei Abfragen je Spiel
             const auto present = nl::existingCoverFiles(fs, root, !retroBase.empty());
-            // Fehlliste (M22): der automatische Lauf überspringt, was zuletzt nicht gefunden wurde
-            std::unordered_set<std::string> skip;
-            if (silent) {
-                const std::string listPath = nl::missingListPath(root);
-                for (std::string& s : nl::parseMissingList(readText(fs, listPath.c_str(), 256u * 1024)))
-                    skip.insert(std::move(s));
-                skipped += skip.size();
-            }
             auto part = nl::coverDownloadJobs(
-                games, [&](const std::string& path) { return present.count(path) > 0; }, root, retroBase, &skip,
+                games, [&](const std::string& path) { return present.count(path) > 0; }, root, retroBase, nullptr,
                 [&](const nl::Game& g) { return nl::CoverOrderMeta{store.isFavorite(g.key), store.lastPlayed(g.key)}; });
             for (nl::CoverJob& j : part) jobs.push_back(std::move(j));
         }
         nl::orderCoverJobs(jobs);  // Favoriten → Zuletzt → Konsolengenerationen (jeweils von oben nach unten)
-        if (silent)
-            nl::log::line("NL_COVER_AUTO jobs=%u skipped=%u", static_cast<unsigned>(jobs.size()),
-                          static_cast<unsigned>(skipped));
         nl::log::line("NL_COVER_DL_START jobs=%u", static_cast<unsigned>(jobs.size()));
-        if (jobs.empty() && silent) return;
         if (jobs.empty()) {
             dialog.open(nl::ui::tr(nl::ui::Str::NoMissingCovers), nl::ui::tr(nl::ui::Str::NoMissingCoversText));
             scenes.push(&dialog);
             return;
         }
-        std::vector<std::string> regions;
-        for (std::string_view r : nl::coverRegions(config.coverRegion, nl::platform::systemCoverRegion()))
-            regions.emplace_back(r);
-        const std::string base =
-            config.debugCoverUrl.empty() ? config.coverBase : config.debugCoverUrl;
         if (!net.start(fs, std::move(jobs), std::move(regions), base)) {
             nl::log::line("NL_WARN Netz-Thread startet nicht");
             return;
         }
-        coverRunSilent = silent;
+        coverRunSilent = false;
         coverToastDone = ~0u;
     };
     // Gecko-Codes eines Spiels laden (M15): nur auf Knopfdruck, Ziel <data>/codes/<ID6>.txt.
@@ -1851,6 +1919,31 @@ int main(int argc, char** argv) {
     auto refreshDetailsAll = [&]() {
         refreshDetailsN64();
         refreshDetailsSave();
+    };
+    auto applyBootTasks = [&](nl::platform::BootTasksResult r) {
+        if (r.channelsLoaded && !channelsLoaded) {
+            channels = std::move(r.channels);
+            channelsLoaded = true;
+            logLoadedChannels();
+            mapN64VcFromLoadedChannels();
+            refreshDetailsAll();
+        }
+        if (r.nandChecked && !nandTried) {
+            nandTried = true;
+            nandOk = r.nandOk;
+            nandFs.setWritable(nandOk);
+            nl::log::line("NL_IOSPATCH %s", nl::platform::iosPatchName(r.iosPatchResult));
+        }
+        if (r.priiloaderOutcome) {
+            nl::log::line("NL_PRIILOADER_AUTO %s%s%s", nl::priiloaderMigrateName(*r.priiloaderOutcome),
+                          r.priiloaderErr.empty() ? "" : " ", r.priiloaderErr.c_str());
+        } else if (r.priiloaderKind == nl::PriiloaderMigrationKind::StaleRivoDol) {
+            priiloaderPromptPending = true;
+        }
+    };
+    drainBootTasks = [&]() {
+        bootTasks.join();
+        if (auto r = bootTasks.take()) applyBootTasks(std::move(*r));
     };
     // Spielstand-Szene: Einheit und Sicherungs-Dateinamen gehören zum gerade gezeigten Spiel.
     std::optional<nl::SaveUnit> savesUnit;
@@ -2437,7 +2530,7 @@ int main(int argc, char** argv) {
         if (cloudUploadsDeferred && !saveWorker.running()) startCloudUploads();
         for (const std::string& line : net.takeLogLines()) nl::log::line("%s", line.c_str());
         for (const std::string& stem : net.takeFinishedStems()) covers.invalidate(stem);
-        if (net.running() && coverClear == CoverClear::Idle) {
+        if (net.running() && net.total() > 0 && coverClear == CoverClear::Idle) {
             const u32 done = net.done();
             if (done != coverToastDone) {  // Text nur bei Änderung neu bauen
                 std::snprintf(coverToast, sizeof coverToast, nl::ui::tr(nl::ui::Str::CoverProgress), static_cast<unsigned>(done),
@@ -2816,6 +2909,7 @@ int main(int argc, char** argv) {
         nl::log::line("NL_RESTART %s", selfDol.c_str());
         if (fromRemote) replyAndWait(true, selfDol);
         worker.cancelAndJoin();
+        bootTasks.join();
         discDrive.shutdown();
         net.join();
         coverClearWorker.cancel();  // M24: nicht auf das ganze Löschen warten
@@ -2930,6 +3024,7 @@ int main(int argc, char** argv) {
 
         // 3. Point of no return: network down, devices unmounted, chainload.
         worker.cancelAndJoin();
+        bootTasks.join();
         discDrive.shutdown();
         const bool keepRemote = remote.running();
         remote.stop();
@@ -3646,6 +3741,10 @@ int main(int argc, char** argv) {
                 nl::log::line("NL_SCAN_DONE games=%u added=%u removed=%u", static_cast<unsigned>(store.games().size()),
                               static_cast<unsigned>(st.added), static_cast<unsigned>(st.removed));
                 saveIndexes();
+                if (channelsLoaded) {
+                    mapN64VcFromLoadedChannels();
+                    refreshDetailsAll();
+                }
             } else {
                 nl::log::line("NL_WARN Scan fehlgeschlagen: %s", result->error().context.c_str());
             }
@@ -3863,6 +3962,7 @@ int main(int argc, char** argv) {
             case nl::ui::AppCommand::PowerOff:
                 nl::log::line("NL_CMD %s", nl::ui::appCommandName(cmd));
                 worker.cancelAndJoin();  // erst den Scan beenden, dann Laufwerke aushängen
+                bootTasks.join();
                 discDrive.shutdown();
                 net.join();
                 coverClearWorker.cancel();  // M24: nicht auf das ganze Löschen warten
@@ -4222,6 +4322,7 @@ int main(int argc, char** argv) {
                     break;
                 }
                 worker.cancelAndJoin();
+                bootTasks.join();
                 discDrive.shutdown();
                 net.join();
                 coverClearWorker.cancel();
@@ -4533,36 +4634,38 @@ int main(int argc, char** argv) {
             std::vector<const nl::Game*> recent(recentSpan.begin(), recentSpan.end());
             if (!recent.empty()) (void)saveWorker.startBackupAll(makeSaveBatchCollector(std::move(recent), 3), true);
         }
-        if (!vcAutoMapRan && readyReported && !worker.running()) {
-            vcAutoMapRan = true;
-            autoMapN64Vc();
-            refreshDetailsAll();
-        }
-        // Once per session on boot: silently upgrade an older Rivo forwarder in Priiloader, or prompt once
-        // if Priiloader still has a stale direct copy of Rivo's boot.dol.
-        if (!priiloaderCheckRan && readyReported && !worker.running() && scenes.top() == &mainScene &&
-            !restartPending && !cloudGate && config.debugSaveBackup.empty() && config.debugSaveRestore.empty() &&
-            config.debugCloudSync.empty() && !config.debugCloudSyncAll && config.debugOptionSet.empty()) {
-            priiloaderCheckRan = true;
-            if (ensureNand()) {
-                const std::span<const u8> embeddedFwd(forwarder_dol, static_cast<std::size_t>(forwarder_dol_size));
-                const nl::PriiloaderMigrationKind kind = nl::checkPriiloaderMigration(nandFs, embeddedFwd);
-                if (kind == nl::PriiloaderMigrationKind::OutdatedForwarder) {
-                    std::string err;
-                    const nl::PriiloaderMigrateOutcome mo =
-                        nl::migratePriiloaderToForwarder(nandFs, embeddedFwd, &err);
-                    nl::log::line("NL_PRIILOADER_AUTO %s%s%s", nl::priiloaderMigrateName(mo), err.empty() ? "" : " ",
-                                  err.c_str());
-                } else if (kind == nl::PriiloaderMigrationKind::StaleRivoDol) {
-                    nl::log::line("NL_PRIILOADER_PROMPT");
-                    const char* const buttons[] = {nl::ui::tr(nl::ui::Str::PriiloaderMigrateBtn),
-                                                   nl::ui::tr(nl::ui::Str::SavesCancel)};
-                    choiceDialog.open(nl::ui::tr(nl::ui::Str::PriiloaderMigrateTitle),
-                                      nl::ui::tr(nl::ui::Str::PriiloaderMigrateBody), buttons,
-                                      nl::ui::AppCommand::ConfirmPriiloaderMigrate, 0);
-                    scenes.push(&choiceDialog);
+        if (!bootTasksStarted && readyReported) {
+            bootTasksStarted = true;
+            const bool wantChannels = !channelsLoaded && hasUnmappedN64();
+            const bool wantPriiloader = !priiloaderCheckRan && config.debugSaveBackup.empty() &&
+                                        config.debugSaveRestore.empty() && config.debugCloudSync.empty() &&
+                                        !config.debugCloudSyncAll && config.debugOptionSet.empty();
+            if (wantPriiloader) priiloaderCheckRan = true;
+            if (wantChannels || wantPriiloader) {
+                nl::platform::BootTasksRequest btr;
+                btr.loadChannels = wantChannels;
+                if (wantChannels) {
+                    btr.installedTitles = installedTitles;
+                    btr.bannerLang = nl::platform::bannerLangFor(nl::ui::language());
                 }
+                btr.checkPriiloader = wantPriiloader;
+                btr.nandAlreadyTried = nandTried;
+                btr.nandAlreadyOk = nandOk;
+                btr.embeddedForwarder =
+                    std::span<const u8>(forwarder_dol, static_cast<std::size_t>(forwarder_dol_size));
+                static_cast<void>(bootTasks.start(std::move(btr)));
             }
+        }
+        if (auto r = bootTasks.take()) applyBootTasks(std::move(*r));
+        if (priiloaderPromptPending && scenes.top() == &mainScene && !restartPending && !cloudGate) {
+            priiloaderPromptPending = false;
+            nl::log::line("NL_PRIILOADER_PROMPT");
+            const char* const buttons[] = {nl::ui::tr(nl::ui::Str::PriiloaderMigrateBtn),
+                                           nl::ui::tr(nl::ui::Str::SavesCancel)};
+            choiceDialog.open(nl::ui::tr(nl::ui::Str::PriiloaderMigrateTitle),
+                              nl::ui::tr(nl::ui::Str::PriiloaderMigrateBody), buttons,
+                              nl::ui::AppCommand::ConfirmPriiloaderMigrate, 0);
+            scenes.push(&choiceDialog);
         }
 #endif
 #ifdef NL_SELFTEST
@@ -4570,6 +4673,7 @@ int main(int argc, char** argv) {
 #endif
     }
     worker.cancelAndJoin();  // erst den Scan beenden, dann Laufwerke aushängen
+    bootTasks.join();
     discDrive.shutdown();
     net.join();
     coverClearWorker.cancel();  // M24: nicht auf das ganze Löschen warten

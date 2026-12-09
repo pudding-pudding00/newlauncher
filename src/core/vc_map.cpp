@@ -37,9 +37,55 @@ std::string stripTags(std::string_view s) {
     return out;
 }
 
+// Expand common N64 title abbreviations on token boundaries so randomizer/shortened ROM names
+// (e.g. "OoT Randomizer", "MM Randomizer") match official Wii VC banner titles.
+std::string expandVcAbbreviations(std::string_view folded) {
+    struct Abbr {
+        std::string_view shortForm;
+        std::string_view longForm;
+    };
+    static constexpr Abbr kAbbrs[] = {
+        {"ootr", "ocarina of time randomizer"},
+        {"oot", "ocarina of time"},
+        {"mmr", "majora s mask randomizer"},
+        {"mm", "majora s mask"},
+        {"majoras", "majora s"},
+        {"sm64", "super mario 64"},
+        {"mk64", "mario kart 64"},
+        {"ssb", "super smash bros"},
+    };
+    std::string out;
+    out.reserve(folded.size() + 24);
+    std::size_t i = 0;
+    while (i < folded.size()) {
+        if (folded[i] == ' ') {
+            if (!out.empty() && out.back() != ' ') out += ' ';
+            ++i;
+            continue;
+        }
+        std::size_t end = folded.find(' ', i);
+        if (end == std::string_view::npos) end = folded.size();
+        const std::string_view tok = folded.substr(i, end - i);
+        std::string_view rep = tok;
+        for (const Abbr& a : kAbbrs) {
+            if (tok == a.shortForm) {
+                rep = a.longForm;
+                break;
+            }
+        }
+        if (!out.empty() && out.back() != ' ') out += ' ';
+        out.append(rep);
+        i = end;
+    }
+    return out;
+}
+
+std::string normalizeVcTitle(std::string_view title) {
+    return expandVcAbbreviations(foldForSearch(stripTags(title)));
+}
+
 // Bigramme aus zwei Zeichen ohne Leerzeichen, sortiert (Multimenge).
-std::vector<u16> bigrams(std::string_view title) {
-    const std::string f = foldForSearch(stripTags(title));
+std::vector<u16> bigramsFromFolded(std::string_view f) {
     std::vector<u16> out;
     for (std::size_t i = 0; i + 1 < f.size(); ++i) {
         if (f[i] == ' ' || f[i + 1] == ' ') continue;
@@ -160,12 +206,12 @@ std::string VcMap::serialize(std::string_view original) const {
 }
 
 float vcMatchScore(std::string_view romTitle, std::string_view channelName) {
-    const std::string fa = foldForSearch(stripTags(romTitle));
-    const std::string fb = foldForSearch(stripTags(channelName));
+    const std::string fa = normalizeVcTitle(romTitle);
+    const std::string fb = normalizeVcTitle(channelName);
     if (fa.empty() || fb.empty()) return 0.0f;
     if (fa == fb) return 1.0f;
-    const std::vector<u16> a = bigrams(romTitle);
-    const std::vector<u16> b = bigrams(channelName);
+    const std::vector<u16> a = bigramsFromFolded(fa);
+    const std::vector<u16> b = bigramsFromFolded(fb);
     if (a.empty() || b.empty()) return 0.0f;
     std::size_t common = 0, i = 0, j = 0;
     while (i < a.size() && j < b.size()) {

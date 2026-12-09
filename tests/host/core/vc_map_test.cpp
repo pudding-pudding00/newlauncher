@@ -124,3 +124,23 @@ TEST_CASE("autoMapVcChannels ordnet unzugeordnete N64-Spiele automatisch zu ohne
     // Second run adds nothing
     CHECK(autoMapVcChannels(m, games, channels) == 0);
 }
+
+TEST_CASE("autoMapVcChannels matches abbreviated Zelda randomizer titles") {
+    const std::vector<ChannelInfo> channels = {
+        {0x000100014E4D5245ULL, "Majora's Mask"},
+        {0x000100014E494345ULL, "Ocarina of Time"},
+    };
+    const std::vector<VcGameRef> games = {
+        {"n64/mmr.z64", "MM Randomizer"},
+        {"n64/ootr.z64", "OoT Randomizer"},
+    };
+    CHECK(vcMatchScore("OoT Randomizer", "Ocarina of Time") >= kVcAutoMapThreshold);
+    CHECK(vcMatchScore("MM Randomizer", "Majora's Mask") >= kVcAutoMapThreshold);
+    CHECK(vcMatchScore("Majora's Mask Randomizer", "Majora's Mask") >= kVcAutoMapThreshold);
+    CHECK(vcMatchScore("Majoras Mask Randomizer", "Majora's Mask") >= kVcAutoMapThreshold);
+    VcMap m;
+    CHECK(autoMapVcChannels(m, games, channels) == 2);
+    CHECK(m.titleFor("n64/mmr.z64") == 0x000100014E4D5245ULL);
+    CHECK(m.titleFor("n64/ootr.z64") == 0x000100014E494345ULL);
+}
+

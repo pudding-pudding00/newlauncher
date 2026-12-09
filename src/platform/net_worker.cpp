@@ -38,6 +38,7 @@ bool NetWorker::start(FileSystem& fs, std::vector<CoverJob> jobs,
     join();
     fs_ = &fs;
     jobs_ = std::move(jobs);
+    collector_ = nullptr;
     regions_ = std::move(regions);
     base_ = std::move(baseUrl);
     done_ = 0;
@@ -52,6 +53,34 @@ bool NetWorker::start(FileSystem& fs, std::vector<CoverJob> jobs,
         LWP_MutexUnlock(mutex_);
     });
     if (jobId_ == 0) {
+        running_ = false;
+        return false;
+    }
+    return true;
+}
+
+bool NetWorker::startDeferred(FileSystem& fs, JobCollector collector,
+                              std::vector<std::string> regions, std::string baseUrl) {
+    if (running_ || !collector) return false;
+    join();
+    fs_ = &fs;
+    jobs_.clear();
+    collector_ = std::move(collector);
+    regions_ = std::move(regions);
+    base_ = std::move(baseUrl);
+    done_ = 0;
+    total_ = 0;
+    summary_.reset();
+    running_ = true;
+    jobId_ = service_.submit([this](const volatile bool& cancel) {
+        const DownloadSummary s = run(cancel);
+        LWP_MutexLock(mutex_);
+        summary_ = s;
+        running_ = false;
+        LWP_MutexUnlock(mutex_);
+    });
+    if (jobId_ == 0) {
+        collector_ = nullptr;
         running_ = false;
         return false;
     }
@@ -107,6 +136,19 @@ void NetWorker::finished(const std::string& stem) {
 
 DownloadSummary NetWorker::run(const volatile bool& cancel) {
     DownloadSummary sum;
+    if (collector_) {
+        std::size_t skipped = 0;
+        jobs_ = collector_(skipped);
+        collector_ = nullptr;
+        total_ = static_cast<u32>(jobs_.size());
+        char line[96];
+        std::snprintf(line, sizeof line, "NL_COVER_AUTO jobs=%u skipped=%u", static_cast<unsigned>(jobs_.size()),
+                      static_cast<unsigned>(skipped));
+        log(line);
+        std::snprintf(line, sizeof line, "NL_COVER_DL_START jobs=%u", static_cast<unsigned>(jobs_.size()));
+        log(line);
+        if (jobs_.empty() || cancel) return sum;
+    }
     if (!service_.networkUp()) {
         char code[16];
         std::snprintf(code, sizeof code, "%d", static_cast<int>(service_.lastNetCode()));

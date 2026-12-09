@@ -368,7 +368,7 @@ Result<WiiBootPlan, LaunchError> preflightSysChannel(u64 titleId, const CiosStat
                                                      const WiiOptions& options) {
     using R = Result<WiiBootPlan, LaunchError>;
     if (titleId == 0) return R::err({LaunchFailure::Unsupported, "Channel"});
-    if (!dryRun && cios.state != CiosState::D2x) {
+    if (!dryRun && cios.state == CiosState::Missing) {
         return R::err({LaunchFailure::CiosMissing, std::to_string(static_cast<unsigned>(cios.slot))});
     }
 

@@ -974,10 +974,10 @@ TEST_CASE("preflightSysChannel: explicit user video option is preserved") {
     CHECK(plan.value().options.cfg.patchVidMode == 3);
 }
 
-TEST_CASE("preflightSysChannel: requires d2x cIOS unless dry-run") {
+TEST_CASE("preflightSysChannel: allows unverified cIOS, rejects missing unless dry-run") {
     const CiosStatus missing{CiosState::Missing, 0, "", 249};
     const CiosStatus unverified{CiosState::Unverified, 56, "", 249};
     CHECK_FALSE(preflightSysChannel(0x000100014E494345ull, missing, false).isOk());
-    CHECK_FALSE(preflightSysChannel(0x000100014E494345ull, unverified, false).isOk());
+    CHECK(preflightSysChannel(0x000100014E494345ull, unverified, false).isOk());
     CHECK(preflightSysChannel(0x000100014E494345ull, missing, true).isOk());
 }

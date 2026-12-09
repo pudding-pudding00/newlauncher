@@ -1413,6 +1413,7 @@ int main(int argc, char** argv) {
         const nl::FsKind gameFs = gameDev != nullptr ? gameDev->slot.kind : nl::FsKind::Fat;
         auto target = nl::preflightGame(fs, game, rootOf(game), gameEmus, &inputs, hwAccess, &optionInputs, gameFs);
         if (target.isOk() && target.value().kind == nl::LaunchTarget::Kind::EmuChannel) {
+            static_cast<void>(ensureNand());
             const std::vector<nl::CiosEntry> found = nl::platform::scanCios();
             const nl::WiiOptions options = nl::resolveWiiOptions(configDoc, gamesDoc, "");
             const nl::CiosChoice choice = nl::chooseCios(found, options.ios, config.wiiIos);
@@ -1436,6 +1437,7 @@ int main(int argc, char** argv) {
             if (options.vcBoot == nl::VcBootMode::Direct) {
                 nl::log::line("NL_LAUNCH_VC %s booter=0 direct=1", tidHex.c_str());
             } else {
+                static_cast<void>(ensureNand());
                 const std::vector<nl::CiosEntry> found = nl::platform::scanCios();
                 if (options.returnToRivo) options.cfg.returnTo = nl::rivoReturnTo(installedTitles);
                 if (options.returnToHbc) options.cfg.returnTo = nl::hbcReturnTo(installedTitles);
@@ -1448,10 +1450,14 @@ int main(int argc, char** argv) {
                                   static_cast<unsigned>(plan.value().options.cfg.vipatch),
                                   static_cast<unsigned>(plan.value().iosSlot));
                     nl::applyEmuChannelPlan(target.value(), std::move(plan.value()));
+                } else {
+                    nl::log::line("NL_LAUNCH_VC %s booter=0 fallback=%s", tidHex.c_str(),
+                                  nl::launchFailureName(plan.error().kind));
                 }
             }
         }
         if (target.isOk() && target.value().kind == nl::LaunchTarget::Kind::Wii && !target.value().channelPlanned) {
+            static_cast<void>(ensureNand());
             if (auto plan = prepareWii(game, configDoc, gamesDoc); plan.isOk()) {
                 if (config.debugWiiDryRun) {
                     recordStats(key);

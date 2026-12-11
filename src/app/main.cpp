@@ -173,6 +173,7 @@ using nl::app::kMaxIniBytes;
 using nl::app::kMaxMetaBytes;
 using nl::app::kMaxStatsBytes;
 using nl::app::loadEmulators;
+using nl::app::migrateLegacyDirs;
 using nl::app::msSince;
 using nl::app::readIni;
 using nl::app::readText;
@@ -3785,7 +3786,7 @@ int main(int argc, char** argv) {
                     }
                     char body[256];
                     std::snprintf(body, sizeof body, nl::ui::tr(nl::ui::Str::DeleteGameBody), target->title);
-                    const char* btns[2] = {nl::ui::tr(nl::ui::Str::DeleteGame), nl::ui::tr(nl::ui::Str::Cancel)};
+                    const char* btns[2] = {nl::ui::tr(nl::ui::Str::DeleteGame), nl::ui::tr(nl::ui::Str::SavesCancel)};
                     choiceDialog.open(nl::ui::tr(nl::ui::Str::DeleteGameTitle), body, btns,
                                       nl::ui::AppCommand::ConfirmDeleteGame, 1);
                     if (fromScene) pinScene.accept(&choiceDialog);
@@ -3810,7 +3811,7 @@ int main(int argc, char** argv) {
                     break;
                 }
                 nl::log::line("NL_DELETE_OK %s files=%d", pendingDeleteKey.c_str(), del.value());
-                if (scenes.top() == &details) scenes.pop();
+                scenes.remove(&details);
                 mainScene.showToast(nl::ui::tr(nl::ui::Str::DeleteGameDone));
                 if (!worker.running()) {
                     if (!worker.start(fs, libDevices, scanRules, {}, metaPtr))

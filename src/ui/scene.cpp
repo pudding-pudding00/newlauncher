@@ -113,6 +113,18 @@ void SceneStack::push(Scene* s) {
     s->onEnter();
 }
 
+void SceneStack::remove(const Scene* s) {
+    if (s == nullptr) return;
+    if (pushAfterPop_ == s) pushAfterPop_ = nullptr;
+    for (int i = 1; i < depth_; ++i) {
+        if (entries_[i].scene == s) {
+            for (int j = i + 1; j < depth_; ++j) entries_[j - 1] = entries_[j];
+            entries_[--depth_] = Entry{};
+            return;
+        }
+    }
+}
+
 int SceneStack::lowestVisible() const {
     int i = depth_ - 1;
     while (i > 0 && entries_[i].scene->isOverlay()) --i;

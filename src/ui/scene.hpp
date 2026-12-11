@@ -167,6 +167,7 @@ public:
     Scene* top() const { return depth_ > 0 ? entries_[depth_ - 1].scene : nullptr; }
     int depth() const { return depth_; }
     bool contains(const Scene* s) const;  // auf dem Stapel oder nach dem Ausblenden angefordert
+    void remove(const Scene* s);          // removes a non-root scene from the stack immediately
 
 private:
     static constexpr int kMaxDepth = 6;  // M29: Kopplung + Tastatur über Einstellungen → Cloud

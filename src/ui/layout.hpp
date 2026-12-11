@@ -1,6 +1,7 @@
 #pragma once
 // Layout des Hauptbildschirms (Spec 3.1): Konsolenleiste, Cover-Raster mit 6 Spalten, Infoleiste.
 
+#include "core/config.hpp"
 #include "core/game.hpp"
 #include "gfx/draw_list.hpp"
 
@@ -34,8 +35,8 @@ struct GridMetrics {
     float tileW, tileH, gap, marginX, topBarH, infoBarH;
     int columns;
 };
-// M23: coverAspect (Breite/Höhe) bestimmt die Kachelhöhe; die Breite bleibt (6 Spalten).
-GridMetrics gridMetrics(float logicalWidth, float coverAspect = 5.0f / 7.0f);
+// M23: coverAspect (Breite/Höhe) bestimmt die Kachelhöhe; die Breite bleibt. M36: density steuert Spaltenzahl / Liste.
+GridMetrics gridMetrics(float logicalWidth, float coverAspect = 5.0f / 7.0f, GridDensity density = GridDensity::Normal);
 
 class GridModel {
 public:

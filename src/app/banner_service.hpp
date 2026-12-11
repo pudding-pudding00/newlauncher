@@ -80,6 +80,7 @@ private:
     platform::BannerTextures textures_;  // Kanal-Banner für key_
     Layout layout_;
     std::vector<Quad> quads_;
+    std::vector<BannerTextItem> texts_;
     std::optional<Anim> start_, loop_;
     AnimPlayer player_;
     ui::BannerFrame frame_{};

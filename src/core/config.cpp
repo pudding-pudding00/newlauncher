@@ -115,6 +115,7 @@ Config configFromIni(const IniDoc& ini, bool tls) {
     if (ini.get("general", "library") == "sd") c.library = Config::LibraryDevice::Sd;
     c.libraryRules = libraryRulesFromIni(ini);
     c.sortOrder = parseSortOrder(ini.get("library", "sort")).value_or(SortOrder::Title);
+    c.showHidden = parseIntIn(ini.get("library", "show_hidden"), 0, 1, 0) == 1;
     c.usbTimeoutSec = parseIntIn(ini.get("general", "usb_timeout"), 1, 120, c.usbTimeoutSec);
 
     const std::string_view mode = ini.get("theme", "mode");
@@ -131,6 +132,11 @@ Config configFromIni(const IniDoc& ini, bool tls) {
     c.musicVolume = parseIntIn(ini.get("audio", "music_volume"), 0, 100, c.musicVolume);
     c.sounds = parseIntIn(ini.get("audio", "sounds"), 0, 1, 1) == 1;
     c.banners = parseIntIn(ini.get("ui", "banners"), 0, 1, 1) == 1;
+    const std::string_view view = trim(ini.get("ui", "view"));
+    if (view == "compact") c.gridDensity = GridDensity::Compact;
+    else if (view == "large") c.gridDensity = GridDensity::Large;
+    else if (view == "list") c.gridDensity = GridDensity::List;
+    else c.gridDensity = GridDensity::Normal;
 
     const std::string_view region = ini.get("covers", "region");
     for (std::string_view allowed : {"auto", "EN", "DE", "FR", "US", "JA"}) {
@@ -223,6 +229,7 @@ std::vector<IniValue> configValues(const Config& c) {
         {"general", "usb_timeout", std::to_string(c.usbTimeoutSec)},
         {"library", "sources", sourcesToText(c.libraryRules.sources)},
         {"library", "sort", sortOrderName(c.sortOrder)},
+        {"library", "show_hidden", c.showHidden ? "1" : "0"},
         {"theme", "mode", mode},
         {"theme", "dark_from", formatClock(c.darkFromMin)},
         {"theme", "dark_to", formatClock(c.darkToMin)},
@@ -231,6 +238,7 @@ std::vector<IniValue> configValues(const Config& c) {
         {"audio", "music_volume", std::to_string(std::clamp(c.musicVolume, 0, 100))},
         {"audio", "sounds", c.sounds ? "1" : "0"},
         {"ui", "banners", c.banners ? "1" : "0"},
+        {"ui", "view", std::string(gridDensityName(c.gridDensity))},
         {"covers", "region", c.coverRegion},
         {"covers", "auto", c.coverAuto ? "1" : "0"},
         {"covers", "storage", c.coverStorage == CoverStorage::Device ? "device" : "sd"},
@@ -249,6 +257,16 @@ std::vector<IniValue> configValues(const Config& c) {
 }
 
 }  // namespace
+
+std::string_view gridDensityName(GridDensity d) {
+    switch (d) {
+        case GridDensity::Compact: return "compact";
+        case GridDensity::Large: return "large";
+        case GridDensity::List: return "list";
+        case GridDensity::Normal: break;
+    }
+    return "normal";
+}
 
 std::string_view wiiloadModeName(WiiloadMode m) {
     switch (m) {

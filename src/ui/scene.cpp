@@ -48,6 +48,11 @@ const char* appCommandName(AppCommand c) {
         case AppCommand::LaunchHomebrew: return "launch_homebrew";
         case AppCommand::UninstallHomebrew: return "uninstall_homebrew";
         case AppCommand::ConfirmPriiloaderMigrate: return "confirm_priiloader_migrate";
+        case AppCommand::ToggleHidden: return "toggle_hidden";
+        case AppCommand::NewCategory: return "new_category";
+        case AppCommand::PickRandom: return "pick_random";
+        case AppCommand::DeleteGame: return "delete_game";
+        case AppCommand::ConfirmDeleteGame: return "confirm_delete_game";
         case AppCommand::SettingsChanged: return "settings_changed";
         case AppCommand::SaveSettings: return "save_settings";
         case AppCommand::Rescan: return "rescan";
@@ -106,6 +111,18 @@ void SceneStack::push(Scene* s) {
         e.alpha.snap(1.0f);
     }
     s->onEnter();
+}
+
+void SceneStack::remove(const Scene* s) {
+    if (s == nullptr) return;
+    if (pushAfterPop_ == s) pushAfterPop_ = nullptr;
+    for (int i = 1; i < depth_; ++i) {
+        if (entries_[i].scene == s) {
+            for (int j = i + 1; j < depth_; ++j) entries_[j - 1] = entries_[j];
+            entries_[--depth_] = Entry{};
+            return;
+        }
+    }
 }
 
 int SceneStack::lowestVisible() const {

@@ -33,6 +33,7 @@ public:
     gfx::Rect cellRect(const UiContext& ctx, int index) const;
     gfx::Rect filterRect(const UiContext& ctx) const;  // liegt über der Buchstabenreihe
     gfx::Rect sortRect(const UiContext& ctx) const;    // M24: links neben der Filterzeile; Breite 0 ohne Plakette
+    gfx::Rect randomRect(const UiContext& ctx) const;  // M36: rechts neben der Filterzeile (Zufallsspiel)
 
 private:
     void stepFilter(int dir, SceneRequests& out);

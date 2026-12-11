@@ -118,6 +118,71 @@ bool readPic1(std::span<const u8> s, const Layout& l, LytPane& p) {
         for (std::size_t k = 0; k < 4; ++k) p.uv[k] = {f32(s, 0x60 + k * 8), f32(s, 0x64 + k * 8)};
     return true;
 }
+
+// wnd1: Pane-Kopf (0x4C), 4x f32 inflation, u8 frames, u8 flags, u16 pad, u32 contentOffset, u32 frameTableOffset.
+// Content block at contentOffset mirrors pic1 payload (4 vertex colors, u16 material, u8 uvSets, pad, UVs).
+bool readWnd1(std::span<const u8> s, const Layout& l, LytPane& p, bool& parsedContent) {
+    parsedContent = false;
+    if (!readPane(s, p)) return false;
+    if (s.size() < 0x68) return true;
+    const u32 contentOff = be32(s, 0x60);
+    if (contentOff < 0x68 || contentOff > s.size() || s.size() - contentOff < 0x14) return true;
+    p.isPicture = true;
+    parsedContent = true;
+    for (std::size_t k = 0; k < 4; ++k) p.vtxColor[k] = rgba(s, contentOff + k * 4);
+    const u16 mat = be16(s, contentOff + 0x10);
+    p.material = mat < l.materials.size() ? static_cast<s32>(mat) : -1;
+    const u8 uvSets = s[contentOff + 0x12];
+    if (uvSets > 0 && (s.size() - (contentOff + 0x14)) >= 0x20) {
+        for (std::size_t k = 0; k < 4; ++k)
+            p.uv[k] = {f32(s, contentOff + 0x14 + k * 8), f32(s, contentOff + 0x18 + k * 8)};
+    }
+    return true;
+}
+
+void appendUtf8(std::string& out, u32 cp) {
+    if (cp < 0x80) {
+        out.push_back(static_cast<char>(cp));
+    } else if (cp < 0x800) {
+        out.push_back(static_cast<char>(0xC0 | (cp >> 6)));
+        out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+    } else if (cp < 0x10000) {
+        out.push_back(static_cast<char>(0xE0 | (cp >> 12)));
+        out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
+        out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+    } else {
+        out.push_back(static_cast<char>(0xF0 | (cp >> 18)));
+        out.push_back(static_cast<char>(0x80 | ((cp >> 12) & 0x3F)));
+        out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
+        out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+    }
+}
+
+// txt1: Pane-Kopf (0x4C), u16 maxBytes, u16 textBytes, u16 material, u16 fontIdx, u8 origin, u8 align, u16 pad,
+// u32 textOffset, RGBA topColor, RGBA bottomColor, f32 fontSizeX, f32 fontSizeY, f32 charSpace, f32 lineSpace.
+bool readTxt1(std::span<const u8> s, const Layout& l, LytPane& p, bool& parsedText) {
+    parsedText = false;
+    if (!readPane(s, p)) return false;
+    if (s.size() < 0x74) return true;
+    const u16 textBytes = be16(s, 0x4E);
+    const u16 mat = be16(s, 0x50);
+    p.material = mat < l.materials.size() ? static_cast<s32>(mat) : -1;
+    p.textOrigin = s[0x54] <= 8 ? s[0x54] : 4;
+    const u32 textOff = be32(s, 0x58);
+    p.textColor = rgba(s, 0x5C);
+    p.textSize = f32(s, 0x68);
+    if (textOff >= 0x74 && textOff < s.size()) {
+        const std::size_t avail = std::min<std::size_t>(s.size() - textOff, textBytes > 0 ? textBytes : s.size() - textOff);
+        for (std::size_t i = 0; i + 1 < avail; i += 2) {
+            const u16 ch = be16(s, textOff + i);
+            if (ch == 0) break;
+            appendUtf8(p.text, ch);
+        }
+    }
+    p.isText = true;
+    parsedText = true;
+    return true;
+}
 }  // namespace
 
 Result<Layout> parseBrlyt(std::span<const u8> file) {
@@ -146,9 +211,20 @@ Result<Layout> parseBrlyt(std::span<const u8> file) {
         } else if (is(s, "pan1") || is(s, "pic1") || is(s, "txt1") || is(s, "wnd1") || is(s, "bnd1")) {
             if (l.panes.size() >= kLytMaxPanes) return invalid("BRLYT: zu viele Panes");
             LytPane p;
-            const bool ok = is(s, "pic1") ? readPic1(s, l, p) : readPane(s, p);
+            bool ok = false;
+            bool handled = true;
+            if (is(s, "pic1")) {
+                ok = readPic1(s, l, p);
+            } else if (is(s, "wnd1")) {
+                ok = readWnd1(s, l, p, handled);
+            } else if (is(s, "txt1")) {
+                ok = readTxt1(s, l, p, handled);
+            } else {
+                ok = readPane(s, p);
+                handled = is(s, "pan1");
+            }
             if (!ok) return invalid("BRLYT: Pane");
-            if (!is(s, "pan1") && !is(s, "pic1")) ++l.skipped;  // Text, Fenster, Begrenzung: nur Gruppe
+            if (!handled) ++l.skipped;  // bnd1 or bare txt1/wnd1 without payload
             p.parent = stack.empty() ? -1 : stack.back();
             last = static_cast<s32>(l.panes.size());
             l.panes.push_back(std::move(p));

@@ -110,9 +110,16 @@ private:
     std::string path_;
 };
 
-class WbfsSource final : public FileSource {
+class WbfsSource final : public DiscSource {
 public:
-    WbfsSource(FileSystem& fs, std::string path, WbfsLayout layout) : FileSource(fs, std::move(path)), l_(std::move(layout)) {}
+    struct Part {
+        std::string path;
+        u64 start = 0;
+        u64 size = 0;
+    };
+
+    WbfsSource(FileSystem& fs, std::vector<Part> parts, WbfsLayout layout)
+        : fs_(fs), parts_(std::move(parts)), l_(std::move(layout)) {}
 
     Result<void> read(u64 offset, std::span<u8> out) override {
         const u64 s = l_.wbfsSecSize;
@@ -123,7 +130,7 @@ public:
             if (b >= l_.wlba.size()) return Result<void>::err(invalid("WBFS: hinter der Disc"));
             if (l_.wlba[b] == 0) {
                 std::memset(out.data(), 0, n);
-            } else if (auto r = exact(u64{l_.wlba[b]} * s + in, out.first(n)); !r.isOk()) {
+            } else if (auto r = readFileSpan(u64{l_.wlba[b]} * s + in, out.first(n)); !r.isOk()) {
                 return r;
             }
             offset += n;
@@ -133,6 +140,35 @@ public:
     }
 
 private:
+    Result<void> readFileSpan(u64 fileOffset, std::span<u8> out) {
+        while (!out.empty()) {
+            const Part* part = nullptr;
+            if (parts_.size() == 1) {
+                part = &parts_[0];
+            } else {
+                for (const Part& p : parts_) {
+                    if (fileOffset >= p.start && fileOffset - p.start < p.size) {
+                        part = &p;
+                        break;
+                    }
+                }
+            }
+            if (part == nullptr) return Result<void>::err(invalid("Disc: hinter dem Dateiende"));
+            const u64 rel = fileOffset - part->start;
+            const std::size_t want = parts_.size() == 1
+                                         ? out.size()
+                                         : static_cast<std::size_t>(std::min<u64>(out.size(), part->size - rel));
+            auto got = fs_.read(part->path, rel, out.first(want));
+            if (!got.isOk()) return Result<void>::err(got.error());
+            if (got.value() != want) return Result<void>::err(invalid("Disc: hinter dem Dateiende"));
+            fileOffset += want;
+            out = out.subspan(want);
+        }
+        return Result<void>::ok();
+    }
+
+    FileSystem& fs_;
+    std::vector<Part> parts_;
     WbfsLayout l_;
 };
 
@@ -147,16 +183,68 @@ bool endsWithNoCase(const std::string& s, const char* suffix) {
     return true;
 }
 
+bool equalsNoCase(std::string_view a, std::string_view b) {
+    if (a.size() != b.size()) return false;
+    for (std::size_t i = 0; i < a.size(); ++i) {
+        char ca = a[i], cb = b[i];
+        if (ca >= 'A' && ca <= 'Z') ca = static_cast<char>(ca - 'A' + 'a');
+        if (cb >= 'A' && cb <= 'Z') cb = static_cast<char>(cb - 'A' + 'a');
+        if (ca != cb) return false;
+    }
+    return true;
+}
+
+std::vector<WbfsSource::Part> collectWbfsParts(FileSystem& fs, const std::string& path) {
+    std::vector<WbfsSource::Part> parts;
+    const std::string stem = path.substr(0, path.size() - 1);
+    u8 probe[1];
+    if (!fs.read(stem + "1", 0, probe).isOk()) {
+        parts.push_back({path, 0, 0});
+        return parts;
+    }
+    const std::size_t slash = path.rfind('/');
+    const std::string dir = slash == std::string::npos ? std::string() : path.substr(0, slash);
+    const std::string baseName = slash == std::string::npos ? path : path.substr(slash + 1);
+    const std::string nameStem = baseName.substr(0, baseName.size() - 1);
+    auto entries = fs.list(dir);
+    if (!entries.isOk()) {
+        parts.push_back({path, 0, 0});
+        return parts;
+    }
+    auto findSize = [&](std::string_view target, std::string& actualName) -> std::optional<u64> {
+        for (const DirEntry& e : entries.value()) {
+            if (!e.isDir && equalsNoCase(e.name, target)) {
+                actualName = e.name;
+                return e.size;
+            }
+        }
+        return std::nullopt;
+    };
+    u64 offset = 0;
+    std::string actual;
+    if (auto sz = findSize(baseName, actual); sz && *sz > 0) {
+        parts.push_back({dir.empty() ? actual : joinPath(dir, actual), offset, *sz});
+        offset += *sz;
+    } else {
+        parts.push_back({path, 0, 0});
+        return parts;
+    }
+    for (char d = '1'; d <= '9'; ++d) {
+        const std::string nextName = nameStem + d;
+        auto sz = findSize(nextName, actual);
+        if (!sz || *sz == 0) break;
+        parts.push_back({dir.empty() ? actual : joinPath(dir, actual), offset, *sz});
+        offset += *sz;
+    }
+    return parts;
+}
+
 }  // namespace
 
 Result<std::unique_ptr<DiscSource>> openWiiDiscFile(FileSystem& fs, std::string path) {
     using R = Result<std::unique_ptr<DiscSource>>;
     if (endsWithNoCase(path, ".iso")) return R::ok(std::make_unique<FileSource>(fs, std::move(path)));
     if (!endsWithNoCase(path, ".wbfs")) return R::err(Error{ErrorCode::Unsupported, "Wii: Dateityp"});
-    // Geteilte Dateien (.wbf1 …): Disc-Blöcke über mehrere Dateien – vorerst Cover (Ruling M18 T9).
-    const std::string part1 = path.substr(0, path.size() - 1) + "1";
-    u8 probe[1];
-    if (auto p = fs.read(part1, 0, probe); p.isOk()) return R::err(Error{ErrorCode::Unsupported, "WBFS geteilt"});
     u8 first[512];
     auto got = fs.read(path, 0, first);
     if (!got.isOk()) return R::err(got.error());
@@ -169,7 +257,8 @@ Result<std::unique_ptr<DiscSource>> openWiiDiscFile(FileSystem& fs, std::string 
     if (all.value() != head.size()) return R::err(invalid("WBFS: Kopf"));
     auto layout = parseWbfsHead(head);
     if (!layout.isOk()) return R::err(invalid("WBFS: Kopf"));
-    return R::ok(std::make_unique<WbfsSource>(fs, std::move(path), std::move(layout.value())));
+    std::vector<WbfsSource::Part> parts = collectWbfsParts(fs, path);
+    return R::ok(std::make_unique<WbfsSource>(fs, std::move(parts), std::move(layout.value())));
 }
 
 Result<std::vector<u8>> readWiiOpeningBnr(DiscSource& disc, const TitleKeyDecrypt& decrypt, u32 maxBytes) {

@@ -7,6 +7,7 @@
 #include "core/categories.hpp"
 #include "core/easing.hpp"
 #include "core/game_filter.hpp"
+#include "core/hidden_games.hpp"
 #include "core/library_store.hpp"
 #include "core/n64.hpp"
 #include "core/parental.hpp"
@@ -62,6 +63,10 @@ public:
     std::string filterLabel(int index) const override;
     void setFilterIndex(int index) override;
     void setCategories(const Categories* cats);  // nullptr = keine Kategorien
+    void setHiddenGames(const HiddenGames* hidden, bool showHidden);
+    void setGridDensity(GridDensity density);
+    GridDensity gridDensity() const { return density_; }
+    const Game* pickRandom(u64 seed);
     int setFilter(const GameFilter& f);          // für [debug] filter; liefert die Trefferzahl
     void refreshFilter();                        // nach Änderung an Kategorien/Favoriten; Fokus bleibt am Spiel
     void syncDetailsCategories(std::string_view key);  // Kategorienzeile der Detailansicht für dieses Spiel
@@ -124,6 +129,9 @@ private:
     std::vector<GameFilter> choices_;
     GameFilter filter_;
     const Categories* cats_ = nullptr;
+    const HiddenGames* hidden_ = nullptr;
+    bool showHidden_ = false;
+    GridDensity density_ = GridDensity::Normal;
     SortOrder sort_ = SortOrder::Title;
     const PlayStats* playStats_ = nullptr;
     const ParentalConfig* parental_ = nullptr;

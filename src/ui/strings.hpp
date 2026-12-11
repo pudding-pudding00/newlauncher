@@ -579,7 +579,28 @@
       "Switch to the forwarder now so updates persist across reboots?") \
     X(PriiloaderMigrateBtn, "Aktualisieren", "Update") \
     X(PriiloaderMigrateOk, "Priiloader auf Forwarder umgestellt.", "Priiloader updated to forwarder.") \
-    X(PriiloaderMigrateFail, "Priiloader konnte nicht aktualisiert werden.", "Could not update Priiloader.")
+    X(PriiloaderMigrateFail, "Priiloader konnte nicht aktualisiert werden.", "Could not update Priiloader.") \
+    X(GridView, "Ansicht", "View Mode") \
+    X(GridViewCompact, "Kompakt", "Compact") \
+    X(GridViewNormal, "Normal", "Normal") \
+    X(GridViewLarge, "Groß", "Large") \
+    X(GridViewList, "Liste", "List") \
+    X(ShowHidden, "Versteckte Spiele zeigen", "Show Hidden Games") \
+    X(HideGame, "Ausblenden", "Hide") \
+    X(UnhideGame, "Einblenden", "Unhide") \
+    X(GameHiddenToast, "Spiel ausgeblendet", "Game hidden") \
+    X(GameUnhiddenToast, "Spiel wieder eingeblendet", "Game unhidden") \
+    X(HiddenTag, "Versteckt", "Hidden") \
+    X(NewCategory, "+ Neue Kategorie", "+ New Category") \
+    X(NewCategoryHint, "Kategoriename eingeben …", "Enter category name …") \
+    X(CategoryCreated, "Kategorie erstellt", "Category created") \
+    X(CategoryCreateFail, "Kategorie konnte nicht erstellt werden", "Could not create category") \
+    X(RandomGame, "Zufall", "Random") \
+    X(DeleteGame, "Löschen", "Delete") \
+    X(DeleteGameTitle, "Spiel löschen?", "Delete Game?") \
+    X(DeleteGameBody, "Spieldatei dauerhaft von SD/USB entfernen?\n%s", "Permanently remove game file from SD/USB?\n%s") \
+    X(DeleteGameDone, "Spiel gelöscht", "Game deleted") \
+    X(DeleteGameFail, "Spiel konnte nicht gelöscht werden", "Could not delete game")
 // clang-format on
 
 namespace nl::ui {

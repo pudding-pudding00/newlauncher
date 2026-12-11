@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdio>
 
+#include "core/game_manage.hpp"
 #include "core/text_fold.hpp"
 #include "gfx/text.hpp"
 #include "ui/icons.hpp"
@@ -146,14 +147,20 @@ void MainScene::applyCurrentFilter(std::string_view keepKey) {
     // Ein Genre ohne Treffer fehlt in filterChoices; es bleibt wählbar, damit die Zeile nicht „Alle“ zeigt.
     if (std::find(choices_.begin(), choices_.end(), filter_) == choices_.end()) choices_.push_back(filter_);
     filtered_ = applyFilter(base_, filter_, favs, cats);
+    if (hidden_ != nullptr && !showHidden_) {
+        filtered_.erase(
+            std::remove_if(filtered_.begin(), filtered_.end(),
+                           [this](const Game* g) { return g != nullptr && g->key != nullptr && hidden_->isHidden(g->key); }),
+            filtered_.end());
+    }
     games_ = filtered_;
     // M23: in einer Konsolenliste folgt die Kachelhöhe dem Cover-Format; gemischte Listen bleiben 5:7.
     const bool consoleList = filterEntryKnown_ && filterEntry_.kind == BarKind::ConsoleEntry;
-    const GridMetrics m = gridMetrics(gridWidth_, consoleList ? coverAspect(filterEntry_.console) : 5.0f / 7.0f);
-    // M24: gemischte Listen (Favoriten, Zuletzt, Suche) im Cover-Format je Spiel (Variante B).
+    const GridMetrics m = gridMetrics(gridWidth_, consoleList ? coverAspect(filterEntry_.console) : 5.0f / 7.0f, density_);
+    // M24: gemischte Listen (Favoriten, Zuletzt, Suche) im Cover-Format je Spiel (Variante B); Liste hat feste Höhe.
     tileHeights_.clear();
-    if (!consoleList)
-        for (const Game* g : games_) tileHeights_.push_back(gridMetrics(gridWidth_, coverAspect(g->console)).tileH);
+    if (!consoleList && density_ != GridDensity::List)
+        for (const Game* g : games_) tileHeights_.push_back(gridMetrics(gridWidth_, coverAspect(g->console), density_).tileH);
     grid_.reset(static_cast<int>(games_.size()), m, gridHeight_ - m.topBarH - m.infoBarH, tileHeights_);
     scroll_.snap(0.0f);
     animFocus_ = -1;
@@ -199,6 +206,27 @@ void MainScene::setFilterIndex(int index) {
 void MainScene::setCategories(const Categories* cats) {
     cats_ = cats;
     refreshFilter();
+}
+
+void MainScene::setHiddenGames(const HiddenGames* hidden, bool showHidden) {
+    hidden_ = hidden;
+    showHidden_ = showHidden;
+    refreshFilter();
+}
+
+void MainScene::setGridDensity(GridDensity density) {
+    if (density_ == density) return;
+    density_ = density;
+    refreshFilter();
+}
+
+const Game* MainScene::pickRandom(u64 seed) {
+    const int idx = pickRandomIndex(static_cast<int>(games_.size()), grid_.focus(), seed);
+    if (idx < 0 || idx >= static_cast<int>(games_.size())) return nullptr;
+    grid_.setFocus(idx, true);
+    scroll_.snap(grid_.targetScroll());
+    infoGame_ = nullptr;
+    return games_[static_cast<std::size_t>(idx)];
 }
 
 int MainScene::setFilter(const GameFilter& f) {
@@ -593,6 +621,54 @@ void MainScene::drawTile(const UiContext& ctx, gfx::DrawList& dl, int index, Rec
         cv = covers_->view(*games_[index]);
         if (cv.texture != 0) coverAlpha = std::clamp(cv.alpha, 0.0f, 1.0f);
     }
+
+    if (density_ == GridDensity::List) {
+        gfx::wiiButton(dl, s, r, 10.0f, focused ? t.tileFocus : t.tile, focused ? t.accent : t.barBorder, focused,
+                       t.accent);
+        if (!valid) return;
+        const Game& g = *games_[index];
+        const Rect thumbBox{r.x + 8.0f, r.y + 4.0f, 36.0f, r.h - 8.0f};
+        if (cv.texture != 0 && cv.alpha > 0.0f) {
+            const Rect fit = fitAspectRect(thumbBox, 0.0f, cv.aspect);
+            const u8 a = static_cast<u8>(std::clamp(cv.alpha, 0.0f, 1.0f) * 255.0f);
+            gfx::roundTexturedRect(dl, cv.texture, fit, cv.uv, 4.0f, Color{255, 255, 255, a});
+        } else {
+            gfx::roundRect(dl, s, thumbBox, 4.0f, t.accentSoft);
+        }
+        const gfx::FontFace& titleF = ctx.fonts->face(FontSize::Body, FontWeight::Medium);
+        const gfx::FontFace& subF = ctx.fonts->face(FontSize::Small, FontWeight::Regular);
+        const float textX = thumbBox.x + thumbBox.w + 12.0f;
+        float rightEdge = r.x + r.w - 14.0f;
+        if (store_ != nullptr && store_->isFavorite(g.key)) {
+            const float fx = rightEdge - 8.0f, fy = r.y + r.h * 0.5f;
+            gfx::circle(dl, s, fx, fy, 8.5f, t.accentSoft);
+            drawIconStar(dl, s, fx, fy, 5.8f, t.accent);
+            rightEdge -= 24.0f;
+        }
+        if (isGameLocked(g)) {
+            const float cx = rightEdge - 8.0f, cy = r.y + r.h * 0.5f;
+            gfx::circle(dl, s, cx, cy, 9.0f, t.accentSoft);
+            drawIconLock(dl, s, cx, cy, t.accentSoftText, t.accentSoft);
+            rightEdge -= 24.0f;
+        }
+        if (hidden_ != nullptr && hidden_->isHidden(g.key)) {
+            const char* htag = tr(Str::HiddenTag);
+            const float hw = gfx::measureText(subF, htag) + 12.0f;
+            const Rect hr{rightEdge - hw, r.y + (r.h - 18.0f) * 0.5f, hw, 18.0f};
+            gfx::roundRect(dl, s, hr, 9.0f, t.accentSoft);
+            gfx::drawText(dl, subF, hr.x + 6.0f, hr.y + 9.0f + (subF.ascent - subF.descent) / 2.0f, htag,
+                          t.accentSoftText);
+            rightEdge -= hw + 8.0f;
+        }
+        const float maxW = std::max(20.0f, rightEdge - textX);
+        gfx::drawTextEllipsis(dl, titleF, textX, r.y + 18.0f + (titleF.ascent - titleF.descent) * 0.25f, maxW,
+                              g.title, t.text);
+        char subBuf[64];
+        infoLine(g, subBuf, sizeof subBuf);
+        gfx::drawTextEllipsis(dl, subF, textX, r.y + r.h - 8.0f, maxW, subBuf, t.text2);
+        return;
+    }
+
     const Rect coverRect = fitAspectRect(r, kCoverInset, cv.aspect);
 
     // Focus ring: the rounded tile ring for the placeholder, fading into a ring that follows the cover's own
@@ -650,8 +726,9 @@ void MainScene::drawTile(const UiContext& ctx, gfx::DrawList& dl, int index, Rec
 
     const gfx::FontFace& label = ctx.fonts->face(FontSize::Small, FontWeight::Medium);
     const bool disc = (g.flags & kFlagDisc) != 0;
-    const char* tag = disc ? tr(Str::Disc) : consoleLabel(g.console);
-    const float tagA = tagAlpha(disc, coverAlpha);
+    const bool isHidden = hidden_ != nullptr && hidden_->isHidden(g.key);
+    const char* tag = isHidden ? tr(Str::HiddenTag) : (disc ? tr(Str::Disc) : consoleLabel(g.console));
+    const float tagA = tagAlpha(disc || isHidden, coverAlpha);
     auto faded = [tagA](Color c) {
         c.a = static_cast<u8>(static_cast<float>(c.a) * tagA);
         return c;

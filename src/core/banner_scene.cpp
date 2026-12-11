@@ -127,4 +127,40 @@ std::vector<Quad> buildQuads(const Layout& l, std::span<const PaneState> state) 
     return out;
 }
 
+std::vector<BannerTextItem> buildTexts(const Layout& l, std::span<const PaneState> state) {
+    std::vector<BannerTextItem> out;
+    if (state.size() != l.panes.size()) return out;
+    const std::size_t n = l.panes.size();
+    std::vector<Mtx> world(n);
+    std::vector<u8> alpha(n);
+    std::vector<bool> shown(n);
+    for (std::size_t i = 0; i < n; ++i) {
+        const LytPane& p = l.panes[i];
+        const PaneState& s = state[i];
+        const s32 par = p.parent;
+        const bool hasParent = par >= 0 && static_cast<std::size_t>(par) < i;
+        const std::size_t pi = hasParent ? static_cast<std::size_t>(par) : 0;
+        world[i] = hasParent ? mul(world[pi], local(s)) : local(s);
+        const bool inherit = hasParent && l.panes[pi].influencedAlpha;
+        alpha[i] = inherit ? mul8(s.alpha, alpha[pi]) : s.alpha;
+        shown[i] = s.visible && (!hasParent || shown[pi]);
+        if (!shown[i] || !p.isText || p.text.empty() || alpha[i] == 0) continue;
+
+        const float w = s.size.x, h = s.size.y;
+        const float left = -w * static_cast<float>(p.origin % 3) / 2.0f;
+        const float top = h * static_cast<float>(p.origin / 3) / 2.0f;
+        const Vec2 tl = world[i].apply({left, top});
+        const Vec2 br = world[i].apply({left + w, top - h});
+        BannerTextItem item;
+        item.pos = tl;
+        item.size = {std::abs(br.x - tl.x), std::abs(tl.y - br.y)};
+        item.text = p.text;
+        item.color = Rgba{p.textColor.r, p.textColor.g, p.textColor.b, mul8(p.textColor.a, alpha[i])};
+        item.fontSize = p.textSize > 0.0f ? p.textSize : 18.0f;
+        item.textOrigin = p.textOrigin;
+        out.push_back(std::move(item));
+    }
+    return out;
+}
+
 }  // namespace nl

@@ -5,6 +5,19 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **View Modes & Tile Density:** new Settings → Appearance → View Mode (`[ui] view = compact|normal|large|list`)
+  supporting 8-column compact, 6-column normal, 4-column large, and 1-column horizontal list views.
+- **Hidden Games & In-UI Category Creation:** hide/unhide individual games from Details (`<data>/hidden.ini`) with a
+  Settings → Library toggle (`[library] show_hidden`), and create custom categories directly on the Wii via
+  `+ New Category` in Details.
+- **Random Game & PIN-Protected Game Deletion:** press `+`/`R` (or click `+ Random`) in the JumpBar to focus a random
+  game from the active view; delete file-based games (including split `.wbf1`..`.wbf9` parts and GC `disc2.iso`) from
+  Details behind Parental PIN and confirmation.
+- **Banner Enhancements:** seamless `opening.bnr` extraction from split `.wbfs`/`.wbf1`..`.wbf9` Wii games, plus BRLYT
+  `wnd1` window content quad and `txt1` UTF-16BE text pane parsing and rendering.
+
 ### Changed
 
 - **Rebrand to Rivo:** renamed the launcher, Homebrew Channel bundle (`apps/rivo/`), data directory (`rivo/`),
@@ -16,6 +29,15 @@ All notable changes are documented here. The format follows
 - **Automated Save Backups:** added SHA-256 deduplication (`backupUnitIfChanged` + `latest.sha256`), automatic
   background backups of recently played games on startup and before game launch (`[saves] auto_backup = 1`),
   one-click "Back up all saves" in Settings, and pointer-clickable backup rows in the Saves overlay.
+- **Modularization & Docs:** extracted app-level filesystem/config/migration/frame helpers into `src/app/app_fs.cpp`
+  and updated `docs/user-guide.md` and `docs/STATUS.md` to current `rivo/` paths and status.
+
+### Fixed
+
+- **Remote Control `KEY` stability:** suppress IR pointer input during injected `REMOTE KEY` frames so simulated
+  Dolphin IR jitter no longer resets tile focus during `--remote-check`.
+- **SysInfo cIOS detection:** ensure `applyIsfsPermissionPatch()` runs before `scanCios()` in `buildSysInfo()` so d2x
+  cIOS slots 248–251 report `d2x` metadata reliably.
 
 ## [0.2.1] - 2026-12-08
 

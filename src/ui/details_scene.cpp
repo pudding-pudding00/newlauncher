@@ -199,6 +199,8 @@ void DetailsScene::open(const Game& game, bool favorite, u32 lastPlayedUnix) {
     catNames_.clear();
     catChecked_.clear();
     catIndex_ = 0;
+    hidden_ = false;
+    canDelete_ = false;
     stats_[0] = '\0';
     detailsInfoLine(game_, lastPlayed_, info_, sizeof info_);
 }
@@ -220,6 +222,16 @@ Rect DetailsScene::coverRect() const {
 Rect DetailsScene::buttonRect([[maybe_unused]] const UiContext& ctx, int index) const {
     const float x = kMargin + kCoverW + 32.0f + static_cast<float>(index) * (kButtonW + 16.0f);
     return Rect{x, kTop + kCoverH - kButtonH, kButtonW, kButtonH};
+}
+
+Rect DetailsScene::hideRect(const UiContext& ctx) const {
+    const Rect b0 = buttonRect(ctx, 0);
+    return Rect{b0.x, b0.y + kButtonH + 10.0f, kButtonW, 30.0f};
+}
+
+Rect DetailsScene::deleteRect(const UiContext& ctx) const {
+    const Rect b1 = buttonRect(ctx, 1);
+    return Rect{b1.x, b1.y + kButtonH + 10.0f, kButtonW, 30.0f};
 }
 
 Rect DetailsScene::categoriesRect(const UiContext& ctx) const {
@@ -253,8 +265,9 @@ void DetailsScene::setCategories(std::vector<std::string> names, std::vector<boo
     checked.resize(names.size(), false);
     catNames_ = std::move(names);
     catChecked_ = std::move(checked);
-    if (catIndex_ >= static_cast<int>(catNames_.size())) catIndex_ = 0;
-    if (catNames_.empty() && focus_ == kFocusCategories) focus_ = 0;
+    const int slots = categorySlotCount();
+    if (catIndex_ >= slots) catIndex_ = 0;
+    if (slots == 0 && focus_ == kFocusCategories) focus_ = 0;
 }
 
 int DetailsScene::upperRowFocus() const {
@@ -282,6 +295,8 @@ void DetailsScene::update(const UiContext& ctx, const InputFrame& in, float, Sce
         return hasGame_ &&
                (game_.console == Console::Wii || game_.console == Console::Gc || (hasN64_ && n64_.available(N64Method::Vc)));
     };
+    const bool showHide = allowManage_ || hidden_;
+    const bool showDelete = canDelete_;
     int hit = -1;
     if (in.pointerValid) {
         for (int i = 0; i < 2; ++i)
@@ -290,6 +305,8 @@ void DetailsScene::update(const UiContext& ctx, const InputFrame& in, float, Sce
         if (hasN64_ && contains(methodRect(), in.pointerX, in.pointerY)) hit = kFocusMethod;
         if (hasSave_ && contains(saveRect(ctx), in.pointerX, in.pointerY)) hit = kFocusSave;
         if (hasCategories() && contains(categoriesRect(ctx), in.pointerX, in.pointerY)) hit = kFocusCategories;
+        if (showHide && contains(hideRect(ctx), in.pointerX, in.pointerY)) hit = kFocusHide;
+        if (showDelete && contains(deleteRect(ctx), in.pointerX, in.pointerY)) hit = kFocusDelete;
         if (in.pointerMoved) {
             if (hit >= 0) focus_ = hit;
             keysSincePointerMove_ = false;
@@ -331,7 +348,7 @@ void DetailsScene::update(const UiContext& ctx, const InputFrame& in, float, Sce
             keysSincePointerMove_ = true;
         }
     } else if (focus_ == kFocusCategories) {
-        const int count = static_cast<int>(catNames_.size());
+        const int count = categorySlotCount();
         const int dir = in.pressed(Action::Right) ? 1 : in.pressed(Action::Left) ? -1 : 0;
         if (dir != 0 && count > 0) {
             catIndex_ = (catIndex_ + dir + count) % count;
@@ -340,6 +357,11 @@ void DetailsScene::update(const UiContext& ctx, const InputFrame& in, float, Sce
         if (in.pressed(Action::Up) && upperRowFocus() >= 0) focus_ = upperRowFocus();
         if (in.pressed(Action::Down)) focus_ = 0;
         if (dir != 0 || in.pressed(Action::Up) || in.pressed(Action::Down)) keysSincePointerMove_ = true;
+    } else if (focus_ == kFocusHide || focus_ == kFocusDelete) {
+        if (in.pressed(Action::Up)) focus_ = focus_ == kFocusDelete ? 1 : 0;
+        if (in.pressed(Action::Right) && focus_ == kFocusHide && showDelete) focus_ = kFocusDelete;
+        if (in.pressed(Action::Left) && focus_ == kFocusDelete && showHide) focus_ = kFocusHide;
+        if (in.pressed(Action::Up) || in.pressed(Action::Left) || in.pressed(Action::Right)) keysSincePointerMove_ = true;
     } else {
         if (in.pressed(Action::Left) && focus_ > 0) --focus_;
         if (in.pressed(Action::Right) && focus_ < 1) ++focus_;
@@ -347,7 +369,12 @@ void DetailsScene::update(const UiContext& ctx, const InputFrame& in, float, Sce
             if (hasCategories()) focus_ = kFocusCategories;
             else if (upperRowFocus() >= 0) focus_ = upperRowFocus();
         }
-        if (in.pressed(Action::Left) || in.pressed(Action::Right) || in.pressed(Action::Up)) keysSincePointerMove_ = true;
+        if (in.pressed(Action::Down) && (showHide || showDelete)) {
+            if (focus_ == 1 && showDelete) focus_ = kFocusDelete;
+            else focus_ = showHide ? kFocusHide : kFocusDelete;
+        }
+        if (in.pressed(Action::Left) || in.pressed(Action::Right) || in.pressed(Action::Up) || in.pressed(Action::Down))
+            keysSincePointerMove_ = true;
     }
 
     if (in.pressed(Action::Back)) {
@@ -381,9 +408,24 @@ void DetailsScene::update(const UiContext& ctx, const InputFrame& in, float, Sce
         return;
     }
     if (in.pressed(Action::Confirm) && !pointerOff && focus_ == kFocusCategories && hasGame_) {
-        out.command = AppCommand::ToggleCategory;
+        if (catIndex_ == static_cast<int>(catNames_.size())) {
+            out.command = AppCommand::NewCategory;
+            out.game = &game_;
+        } else {
+            out.command = AppCommand::ToggleCategory;
+            out.game = &game_;
+            out.category = static_cast<u8>(catIndex_);
+        }
+        return;
+    }
+    if (in.pressed(Action::Confirm) && !pointerOff && focus_ == kFocusHide && hasGame_) {
+        out.command = AppCommand::ToggleHidden;
         out.game = &game_;
-        out.category = static_cast<u8>(catIndex_);
+        return;
+    }
+    if (in.pressed(Action::Confirm) && !pointerOff && focus_ == kFocusDelete && hasGame_) {
+        out.command = AppCommand::DeleteGame;
+        out.game = &game_;
         return;
     }
     if (in.pressed(Action::Confirm) && !pointerOff && hasGame_ && focus_ != kFocusMethod) {
@@ -410,6 +452,7 @@ void DetailsScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
     gfx::wiiPanel(dl, s, frame, kCoverRadius + kCoverPad, t.tile, t.barBorder);
 
     const gfx::FontFace& big = ctx.fonts->face(FontSize::Title, FontWeight::Medium);
+    const gfx::FontFace& small = ctx.fonts->face(FontSize::Small, FontWeight::Medium);
     const BannerView bv = banners_ != nullptr ? banners_->view(game_) : BannerView{};
     CoverView cv{};
     float coverAlpha = 0.0f;
@@ -429,7 +472,7 @@ void DetailsScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
     }
 
     if (bv.frame != nullptr) {
-        drawBanner(dl, s, art, *bv.frame);
+        drawBanner(dl, s, art, *bv.frame, &small);
     } else if (cv.texture != 0 && coverAlpha > 0.0f) {
         const u8 a = static_cast<u8>(coverAlpha * 255.0f);
         gfx::roundTexturedRect(dl, cv.texture, art, cv.uv, kCoverRadius, Color{255, 255, 255, a});
@@ -449,7 +492,6 @@ void DetailsScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
     // Right column: console badge + favorite indicator, title (2 lines), metadata, divider, description.
     const float x = kMargin + kCoverW + 32.0f;
     const float w = ctx.width - x - kMargin;
-    const gfx::FontFace& small = ctx.fonts->face(FontSize::Small, FontWeight::Medium);
     const gfx::FontFace& body = ctx.fonts->face(FontSize::Body, FontWeight::Regular);
 
     // Compact console badge pill + favorite star indicator above title.
@@ -516,7 +558,8 @@ void DetailsScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
         gfx::drawTextEllipsis(dl, body, row.x + 14, row.y + row.h / 2 + (body.ascent - body.descent) / 2, row.w - 28,
                               methodDisplay, t.text);
         if (hint_[0] != '\0')
-            gfx::drawTextEllipsis(dl, body, b0.x, b0.y + kButtonH + 12 + body.ascent, w, hint_, t.text2);
+            gfx::drawTextEllipsis(dl, body, b0.x, b0.y + kButtonH + ((allowManage_ || hidden_ || canDelete_) ? 44.0f : 12.0f) + body.ascent,
+                                  w, hint_, t.text2);
     }
 
     // Wii/GC: Zeile „Cheats“ an der Stelle der N64-Startmethode (M15)
@@ -537,14 +580,18 @@ void DetailsScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
                               tr(Str::DetailsSave), t.text);
     }
 
-    // Kategorien (M17): "Kategorien:  < [x] Party >"; Links/Rechts wählen, A schaltet um
+    // Kategorien (M17/M36): "Kategorien:  < [x] Party >" or "+ Neue Kategorie"
     if (hasCategories()) {
         const Rect row = categoriesRect(ctx);
         const bool focused = focus_ == kFocusCategories;
         gfx::wiiButton(dl, s, row, kMethodH / 2, focused ? t.tileFocus : t.tile, t.barBorder, focused, t.accent);
-        const std::size_t i = static_cast<std::size_t>(catIndex_);
-        const std::string text = std::string(tr(Str::Categories)) + ":  < " + (catChecked_[i] ? "[x] " : "[ ] ") +
-                                 catNames_[i] + " >";
+        std::string text;
+        if (catIndex_ == static_cast<int>(catNames_.size())) {
+            text = std::string(tr(Str::Categories)) + ":  < " + tr(Str::NewCategory) + " >";
+        } else {
+            const std::size_t i = static_cast<std::size_t>(catIndex_);
+            text = std::string(tr(Str::Categories)) + ":  < " + (catChecked_[i] ? "[x] " : "[ ] ") + catNames_[i] + " >";
+        }
         gfx::drawTextEllipsis(dl, body, row.x + 16, row.y + row.h / 2 + (body.ascent - body.descent) / 2, row.w - 32,
                               text, t.text);
     }
@@ -574,6 +621,26 @@ void DetailsScene::draw(const UiContext& ctx, gfx::DrawList& dl) {
         } else {
             gfx::drawTextEllipsis(dl, bf, tw < r.w - 16 ? r.x + (r.w - tw) / 2 : r.x + 8, base, r.w - 16, labels[i], fg);
         }
+    }
+
+    // Secondary management row (M36): Hide/Unhide & PIN-protected Delete
+    if (allowManage_ || hidden_) {
+        const Rect r = hideRect(ctx);
+        const bool focused = focus_ == kFocusHide;
+        gfx::wiiButton(dl, s, r, r.h * 0.5f, focused ? t.tileFocus : t.tile, t.barBorder, focused, t.accent);
+        const char* lbl = tr(hidden_ ? Str::UnhideGame : Str::HideGame);
+        const float tw = gfx::measureText(small, lbl);
+        gfx::drawTextEllipsis(dl, small, tw < r.w - 16 ? r.x + (r.w - tw) * 0.5f : r.x + 8.0f,
+                              r.y + r.h * 0.5f + (small.ascent - small.descent) * 0.5f, r.w - 16.0f, lbl, t.text2);
+    }
+    if (canDelete_) {
+        const Rect r = deleteRect(ctx);
+        const bool focused = focus_ == kFocusDelete;
+        gfx::wiiButton(dl, s, r, r.h * 0.5f, focused ? t.tileFocus : t.tile, t.barBorder, focused, t.accent);
+        const char* lbl = tr(Str::DeleteGame);
+        const float tw = gfx::measureText(small, lbl);
+        gfx::drawTextEllipsis(dl, small, tw < r.w - 16 ? r.x + (r.w - tw) * 0.5f : r.x + 8.0f,
+                              r.y + r.h * 0.5f + (small.ascent - small.descent) * 0.5f, r.w - 16.0f, lbl, t.text2);
     }
 
     // Infoleiste: Tastenhilfe, Uhrzeit

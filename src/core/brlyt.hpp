@@ -48,10 +48,15 @@ struct LytPane {
     Vec2 scale{1, 1}, size;
     u8 origin = 4;
     bool isPicture = false;
+    bool isText = false;
     s32 material = -1;
     std::array<Rgba, 4> vtxColor{Rgba{255, 255, 255, 255}, Rgba{255, 255, 255, 255}, Rgba{255, 255, 255, 255},
                                  Rgba{255, 255, 255, 255}};  // oben links, oben rechts, unten links, unten rechts
     std::array<Vec2, 4> uv{Vec2{0, 0}, Vec2{1, 0}, Vec2{0, 1}, Vec2{1, 1}};
+    std::string text;
+    Rgba textColor{255, 255, 255, 255};
+    float textSize = 0.0f;
+    u8 textOrigin = 4;
 };
 
 struct Layout {

@@ -29,8 +29,18 @@ struct PaneState {
     Rgba matColor{255, 255, 255, 255};
 };
 
+struct BannerTextItem {
+    Vec2 pos;       // top-left in layout coordinates (+Y up)
+    Vec2 size;
+    std::string text;
+    Rgba color{255, 255, 255, 255};
+    float fontSize = 0.0f;
+    u8 textOrigin = 4;
+};
+
 std::vector<PaneState> initialState(const Layout& l);
 // state hat so viele Einträge wie l.panes; sonst leeres Ergebnis.
 std::vector<Quad> buildQuads(const Layout& l, std::span<const PaneState> state);
+std::vector<BannerTextItem> buildTexts(const Layout& l, std::span<const PaneState> state);
 
 }  // namespace nl

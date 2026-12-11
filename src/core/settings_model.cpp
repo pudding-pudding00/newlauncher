@@ -51,6 +51,8 @@ void stepSetting(Config& c, SettingRow r, int dir) {
         case SettingRow::Volume: c.musicVolume = std::clamp(c.musicVolume + dir * 10, 0, 100); break;
         case SettingRow::Sounds: c.sounds = !c.sounds; break;
         case SettingRow::Banners: c.banners = !c.banners; break;
+        case SettingRow::GridView: c.gridDensity = cycle(c.gridDensity, 4, dir); break;
+        case SettingRow::ShowHidden: c.showHidden = !c.showHidden; break;
         case SettingRow::CoverAuto: c.coverAuto = !c.coverAuto; break;
         case SettingRow::AutoSaveBackup: c.autoSaveBackup = !c.autoSaveBackup; break;
         case SettingRow::CoverStorage:
@@ -112,10 +114,10 @@ bool settingEnabled(const Config& c, SettingRow r) {
 std::span<const SettingRow> categoryRows(SettingCategory c) {
     static constexpr SettingRow kAppearance[] = {
         SettingRow::Language, SettingRow::Theme,  SettingRow::DarkFrom, SettingRow::DarkTo, SettingRow::ThemePack,
-        SettingRow::Music,    SettingRow::Volume, SettingRow::Sounds,   SettingRow::Banners,
+        SettingRow::GridView, SettingRow::Music,  SettingRow::Volume,   SettingRow::Sounds, SettingRow::Banners,
     };
     static constexpr SettingRow kLibrary[] = {
-        SettingRow::Library, SettingRow::Sort,   SettingRow::CoverRegion, SettingRow::CoverAuto,
+        SettingRow::Library, SettingRow::Sort, SettingRow::ShowHidden, SettingRow::CoverRegion, SettingRow::CoverAuto,
         SettingRow::CoverStorage, SettingRow::Rescan, SettingRow::FetchCovers, SettingRow::ClearCovers,
     };
     static constexpr SettingRow kGames[] = {

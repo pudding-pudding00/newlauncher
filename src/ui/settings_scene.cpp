@@ -25,7 +25,7 @@ constexpr float kEdgeSlowMs = 180.0f, kEdgeFastMs = 95.0f;
 
 const Str kLabels[SettingsScene::kCount] = {
     Str::Language, Str::Appearance, Str::DarkFrom,      Str::DarkTo, Str::ThemePack,  Str::Music,       Str::Volume,
-    Str::Sounds,   Str::Banners, Str::LibraryDevice, Str::SortOrder, Str::CoverRegion, Str::CoverAuto, Str::CoverStorage, Str::Rescan, Str::FetchCovers, Str::ClearCovers, Str::VcMapTitle,
+    Str::Sounds,   Str::Banners, Str::GridView, Str::LibraryDevice, Str::SortOrder, Str::ShowHidden, Str::CoverRegion, Str::CoverAuto, Str::CoverStorage, Str::Rescan, Str::FetchCovers, Str::ClearCovers, Str::VcMapTitle,
     Str::Emulators, Str::HomebrewAppsSetting, Str::WiiGames, Str::GcGames, Str::AutoSaveBackup, Str::BackupAllSaves, Str::Cloud, Str::Parental, Str::WiiloadSetting, Str::RemoteSetting, Str::TransferSetting, Str::WadManagerSetting, Str::Setup, Str::SysInfo, Str::About, Str::SelfUpdate, Str::RestartSelf,
 };
 
@@ -51,10 +51,10 @@ bool sameSettings(const Config& a, const Config& b) {
            a.usbTimeoutSec == b.usbTimeoutSec &&
            a.themeMode == b.themeMode && a.themePack == b.themePack && a.darkFromMin == b.darkFromMin && a.darkToMin == b.darkToMin &&
            a.music == b.music && a.musicVolume == b.musicVolume && a.sounds == b.sounds &&
-           a.banners == b.banners &&
+           a.banners == b.banners && a.gridDensity == b.gridDensity &&
            a.coverRegion == b.coverRegion && a.coverAuto == b.coverAuto && a.coverStorage == b.coverStorage &&
            a.autoSaveBackup == b.autoSaveBackup &&
-           a.sortOrder == b.sortOrder &&
+           a.sortOrder == b.sortOrder && a.showHidden == b.showHidden &&
            a.wiiloadMode == b.wiiloadMode && a.remoteEnabled == b.remoteEnabled;
 }
 
@@ -102,6 +102,11 @@ std::string valueText(const Config& c, SettingRow r) {
         }
         case SettingRow::Sounds: return tr(c.sounds ? Str::On : Str::Off);
         case SettingRow::Banners: return tr(c.banners ? Str::On : Str::Off);
+        case SettingRow::GridView: {
+            constexpr Str kViews[] = {Str::GridViewCompact, Str::GridViewNormal, Str::GridViewLarge, Str::GridViewList};
+            return tr(kViews[static_cast<int>(c.gridDensity) & 3]);
+        }
+        case SettingRow::ShowHidden: return tr(c.showHidden ? Str::On : Str::Off);
         case SettingRow::CoverAuto: return tr(c.coverAuto ? Str::On : Str::Off);
         case SettingRow::AutoSaveBackup: return tr(c.autoSaveBackup ? Str::On : Str::Off);
         case SettingRow::CoverStorage:

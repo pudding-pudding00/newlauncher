@@ -18,8 +18,11 @@
 #include <string_view>
 #include <vector>
 
+#include "app/app_fs.hpp"
 #include "app/cover_service.hpp"
 #include "core/config.hpp"
+#include "core/game_manage.hpp"
+#include "core/hidden_games.hpp"
 #include "core/cover_download.hpp"
 #include "core/data_dir.hpp"
 #include "core/emu_catalog.hpp"
@@ -160,181 +163,27 @@
 
 namespace {
 
-constexpr float kFrameMs = 1000.0f / 60.0f;
+using nl::app::chooseData;
+using nl::app::DataDir;
+using nl::app::fillClock;
+using nl::app::Frame;
+using nl::app::kFrameMs;
+using nl::app::kMaxIndexBytes;
+using nl::app::kMaxIniBytes;
+using nl::app::kMaxMetaBytes;
+using nl::app::kMaxStatsBytes;
+using nl::app::loadEmulators;
+using nl::app::migrateLegacyDirs;
+using nl::app::msSince;
+using nl::app::readIni;
+using nl::app::readText;
+using nl::app::writeText;
+
 #ifdef NL_TLS
 constexpr bool kHasTls = true;  // Standardquellen über HTTPS (M11)
 #else
 constexpr bool kHasTls = false;
 #endif
-
-// <data> (Spec v2 5.1): Ordner rivo/ auf dem Startgerät, sonst SD, sonst USB (core/data_dir).
-struct DataDir {
-    std::string dir;        // z. B. "usb:/rivo"; leer, wenn kein Gerät taugt
-    bool readable = false;  // dir ist gesetzt
-    bool writable = false;  // sonst läuft der Launcher nur lesend
-    std::string path(const char* name) const { return dir + "/" + name; }
-};
-constexpr std::size_t kMaxIniBytes = 256 * 1024;
-constexpr std::size_t kMaxStatsBytes = 2 * 1024 * 1024;  // 5000 Spiele mit langen Pfadschlüsseln ≈ 400 KiB
-constexpr std::size_t kMaxIndexBytes = 16 * 1024 * 1024;
-constexpr std::size_t kMaxMetaBytes = 8 * 1024 * 1024;
-
-void fillClock(nl::ui::UiContext& ctx) {
-    const std::time_t now = std::time(nullptr);
-    const std::tm* t = std::localtime(&now);
-    if (t == nullptr) return;
-    ctx.minuteOfDay = t->tm_hour * 60 + t->tm_min;
-    ctx.day = t->tm_mday;
-    ctx.month = t->tm_mon + 1;
-    ctx.year = t->tm_year + 1900;
-    ctx.weekday = (t->tm_wday + 6) % 7;  // tm: 0 = Sonntag → 0 = Montag
-}
-
-// unreadable (optional): true, wenn die Datei da ist, aber nicht gelesen werden konnte (zu groß, Lesefehler). Wer den
-// Text danach komplett neu schreibt, darf das dann nicht tun, sonst ist der alte Inhalt weg.
-std::string readText(nl::FileSystem& fs, const char* path, std::size_t maxBytes = kMaxIniBytes,
-                     bool* unreadable = nullptr) {
-    auto data = nl::readAllWithFallback(fs, path, maxBytes);
-    if (unreadable != nullptr) *unreadable = !data.isOk() && data.error().code != nl::ErrorCode::NotFound;
-    if (!data.isOk()) return {};
-    const auto& bytes = data.value();
-    return std::string(reinterpret_cast<const char*>(bytes.data()), bytes.size());
-}
-
-nl::IniDoc readIni(nl::FileSystem& fs, const char* path) {
-    auto data = nl::readAllWithFallback(fs, path, kMaxIniBytes);
-    if (!data.isOk()) return nl::IniDoc{};
-    const auto& bytes = data.value();
-    return nl::IniDoc::parse(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()));
-}
-
-bool writeText(nl::FileSystem& fs, const char* path, const std::string& text) {
-    const auto* p = reinterpret_cast<const u8*>(text.data());
-    return fs.writeAtomic(path, std::span<const u8>(p, text.size())).isOk();
-}
-
-// text erhält den gelesenen Inhalt bzw. den Standardtext (Grundlage für configToIniText). firstRun: config.ini fehlt
-// in einem beschreibbaren Datenordner; dann schreibt erst der Einrichtungs-Assistent die Datei (M13, Spec v2 6.4).
-nl::Config loadConfig(nl::FileSystem& fs, const DataDir& dataDir, std::string& text, bool& firstRun) {
-    firstRun = false;
-    text = nl::defaultConfigText(kHasTls);
-    if (!dataDir.readable) {
-        nl::log::line("NL_CONFIG default (kein Datenordner)");
-        return nl::configFromIni(nl::IniDoc::parse(text), kHasTls);  // Config{} hätte keine [paths]
-    }
-    const std::string configPath = dataDir.path("config.ini");
-    auto data = nl::readAllWithFallback(fs, configPath, kMaxIniBytes);
-    if (data.isOk()) {
-        const auto& b = data.value();
-        nl::log::line("NL_CONFIG ok");
-        text.assign(reinterpret_cast<const char*>(b.data()), b.size());
-        nl::Config config = nl::configFromIni(nl::IniDoc::parse(text), kHasTls);
-        for (const std::string& key : config.libraryRules.bad) nl::log::line("NL_CFG_BAD %s", key.c_str());
-        for (const std::string& key : config.badKeys) nl::log::line("NL_CFG_BAD %s", key.c_str());
-        return config;
-    }
-    firstRun = dataDir.writable;
-    nl::log::line(firstRun ? "NL_CONFIG missing" : "NL_CONFIG default");
-    return nl::configFromIni(nl::IniDoc::parse(text), kHasTls);  // Standardordner aus dem Standardtext
-}
-
-nl::EmulatorTable loadEmulators(nl::FileSystem& fs, const DataDir& dataDir) {
-    if (dataDir.readable) {
-        const std::string emulatorsPath = dataDir.path("emulators.ini");
-        auto data = nl::readAllWithFallback(fs, emulatorsPath, kMaxIniBytes);
-        if (data.isOk()) {
-            const auto& b = data.value();
-            nl::log::line("NL_EMULATORS ok");
-            return nl::EmulatorTable::fromIni(
-                nl::IniDoc::parse(std::string_view(reinterpret_cast<const char*>(b.data()), b.size())));
-        }
-        if (data.error().code == nl::ErrorCode::NotFound && dataDir.writable) {
-            writeText(fs, emulatorsPath.c_str(), nl::defaultEmulatorsText());
-        }
-    }
-    nl::log::line("NL_EMULATORS default");
-    return nl::EmulatorTable::fromIni(nl::IniDoc::parse(nl::defaultEmulatorsText()));
-}
-
-// Ein Frame: Eingabe, Szene(n) aktualisieren, zeichnen, präsentieren. Gemeinsam für Startphase und Hauptschleife.
-struct Frame {
-    nl::gfx::Renderer& renderer;
-    nl::platform::WiiInput& input;
-    nl::ui::InputMapper& mapper;
-    nl::ui::UiContext& ctx;
-    nl::ThemeState& theme;
-    nl::gfx::DrawList& dl;
-    const nl::Config& config;
-
-    nl::ui::InputFrame begin(const nl::ui::RawInput& raw) {
-        fillClock(ctx);
-        theme.setTarget(nl::isDarkAt(ctx.themeMode, ctx.minuteOfDay, config.darkFromMin, config.darkToMin), true);
-        theme.update(kFrameMs);
-        ctx.theme = &theme.current();
-        return mapper.update(raw, kFrameMs);
-    }
-    void present() {
-        renderer.beginFrame(ctx.theme->bg);
-        renderer.submit(dl);
-        renderer.endFrame();
-    }
-};
-
-constexpr int kDataUsbTries = 6;           // höchstens ~2,5 s Wartezeit vor der Datenordner-Wahl
-constexpr u32 kDataUsbRetryUs = 500 * 1000;
-
-void migrateLegacyDirs(nl::FileSystem& fs) {
-    auto& table = nl::platform::deviceTable();
-    for (const nl::platform::Device& d : table.devices()) {
-        if (!d.mounted || !d.writable) continue;
-        const std::string oldData = d.slot.name + ":/newlauncher";
-        const std::string newData = d.slot.name + ":/rivo";
-        if (fs.list(oldData).isOk() && !fs.list(newData).isOk()) {
-            if (std::rename(oldData.c_str(), newData.c_str()) == 0)
-                nl::log::line("NL_MIGRATE %s -> %s", oldData.c_str(), newData.c_str());
-        }
-        const std::string oldApp = d.slot.name + ":/apps/newlauncher";
-        const std::string newBoot = d.slot.name + ":/apps/rivo/boot.dol";
-        u8 probe = 0;
-        if (fs.list(oldApp).isOk() && fs.read(newBoot, 0, std::span<u8>(&probe, 0)).isOk()) {
-            if (auto entries = fs.list(oldApp); entries.isOk()) {
-                for (const nl::DirEntry& e : entries.value()) {
-                    if (!e.isDir) static_cast<void>(fs.removeFile(oldApp + "/" + e.name));
-                }
-            }
-            if (rmdir(oldApp.c_str()) == 0) nl::log::line("NL_MIGRATE removed %s", oldApp.c_str());
-        }
-    }
-}
-
-// Hängt bei Start von USB das USB-Gerät sofort ein (der Ordner kann dort liegen), wählt <data> und legt ihn an.
-DataDir chooseData(nl::FileSystem& fs, const char* argv0) {
-    auto& table = nl::platform::deviceTable();
-    auto collect = [&] {
-        migrateLegacyDirs(fs);
-        std::vector<nl::DataCandidate> out;
-        for (const nl::platform::Device& d : table.devices()) {
-            if (!d.mounted) continue;
-            const bool hasDir = fs.list(d.slot.name + ":/rivo").isOk();
-            out.push_back(nl::DataCandidate{d.slot.name, d.writable, hasDir});
-        }
-        return out;
-    };
-    std::vector<nl::DataCandidate> candidates = collect();
-    // Ordner kann auf USB liegen (Start von USB oder nichts auf SD): kurz mehrmals versuchen, das Laufwerk
-    // braucht nach dem Einschalten etwas. SD-Nutzer mit rivo/ warten nie.
-    for (int attempt = 0; attempt < kDataUsbTries && nl::wantUsbForData(argv0, candidates); ++attempt) {
-        if (attempt > 0) usleep(kDataUsbRetryUs);
-        if (table.mountUsb()) candidates = collect();
-    }
-    const nl::DataDirChoice choice = nl::chooseDataDir(argv0, candidates);
-    DataDir out{choice.path, !choice.path.empty(), !choice.path.empty() && !choice.readOnly};
-    if (choice.create && !fs.makeDirs(choice.path).isOk()) out = DataDir{};
-    nl::log::line("NL_DATA %s%s", out.readable ? out.dir.c_str() : "-", out.writable ? "" : " readonly");
-    return out;
-}
-
-u32 msSince(u64 start) { return static_cast<u32>(ticks_to_millisecs(diff_ticks(start, gettime()))); }
 
 }  // namespace
 
@@ -360,7 +209,7 @@ int main(int argc, char** argv) {
                       gamesPath = data.path("games.ini"), logPath = data.path("log.txt");
     std::string configText;
     bool firstRun = false;
-    nl::Config config = loadConfig(fs, data, configText, firstRun);  // die Einstellungsszene ändert sie live
+    nl::Config config = nl::app::loadConfig(fs, data, kHasTls, configText, firstRun);  // die Einstellungsszene ändert sie live
     if (data.readable) {  // Smoke-Tests ohne config.ini (M13): [debug] aus <data>/debug.ini, sonst nichts
         auto dbg = nl::readAllWithFallback(fs, data.path("debug.ini"), kMaxIniBytes);
         if (dbg.isOk()) {
@@ -664,6 +513,12 @@ int main(int argc, char** argv) {
         data.readable ? readText(fs, categoriesPath.c_str(), kMaxIniBytes, &categoriesUnreadable) : std::string());
     if (categoriesUnreadable) nl::log::line("NL_WARN categories.ini nicht lesbar, wird nicht überschrieben");
     nl::log::line("NL_CATEGORIES n=%u", static_cast<unsigned>(categories.names().size()));
+    const std::string hiddenPath = data.path("hidden.ini");
+    bool hiddenUnreadable = false;
+    nl::HiddenGames hiddenGames = nl::HiddenGames::fromText(
+        data.readable ? readText(fs, hiddenPath.c_str(), kMaxIniBytes, &hiddenUnreadable) : std::string());
+    if (hiddenUnreadable) nl::log::line("NL_WARN hidden.ini nicht lesbar, wird nicht überschrieben");
+    nl::log::line("NL_HIDDEN n=%u", static_cast<unsigned>(hiddenGames.size()));
     // M17: Spielstatistik, unabhängig von history.ini
     const std::string statsPath = data.path("stats.ini");
     bool statsUnreadable = false;
@@ -865,6 +720,8 @@ int main(int argc, char** argv) {
     int coverClearToastFrames = 0;
     mainScene.setFavoriteKeys(&store);
     mainScene.setCategories(&categories);
+    mainScene.setHiddenGames(&hiddenGames, config.showHidden);
+    mainScene.setGridDensity(config.gridDensity);
     mainScene.setSort(config.sortOrder, &playStats);
     nl::ui::JumpBar jumpBar(mainScene);
     mainScene.setJumpBar(&jumpBar);
@@ -872,6 +729,7 @@ int main(int argc, char** argv) {
     keyboard.setFilter(&mainScene);  // Filterzeile im Such-Overlay (Spec v2 10.3)
     mainScene.setKeyboard(&keyboard);
     nl::ui::DetailsScene details;
+    details.setAllowManage(true);
     mainScene.setDetails(&details, &store);
     details.setCovers(&covers);
     nl::app::BannerService banners(fs, renderer);
@@ -989,6 +847,9 @@ int main(int argc, char** argv) {
         void submitText(std::string_view t) override { submitted = std::string(t); }
     } codeTarget;
     nl::ui::Keyboard codeKeyboard(codeTarget);
+    CodeTarget catTarget;
+    nl::ui::Keyboard catKeyboard(catTarget);
+    std::string pendingCategoryGameKey, pendingDeleteKey;
     nl::ui::CloudSyncScene cloudSyncScene;
     const bool cloudBuilt = nl::platform::CloudWorker::available();
     bool cloudLinked = false, cloudRelink = false;  // Stand von tokens.bin, gelesen nur ohne laufenden Auftrag
@@ -1046,6 +907,7 @@ int main(int argc, char** argv) {
         s.launcherVersion = NL_VERSION;
         s.launcherIos = nl::platform::runningIos();
         s.ahbprot = ahbprotOff;
+        nl::platform::applyIsfsPermissionPatch();
         s.cios = nl::platform::scanCios();
         s.ciosSlot = nl::chooseCios(s.cios, std::nullopt, config.wiiIos).slot.value_or(0);
         s.gcPorts = s.platform != nl::Platform::VWii;
@@ -1925,6 +1787,10 @@ int main(int argc, char** argv) {
     auto refreshDetailsAll = [&]() {
         refreshDetailsN64();
         refreshDetailsSave();
+        if (const nl::Game* g = details.game(); g != nullptr) {
+            details.setHidden(hiddenGames.isHidden(g->key));
+            details.setCanDelete(nl::canDeleteGame(*g));
+        }
     };
     auto applyBootTasks = [&](nl::platform::BootTasksResult r) {
         if (r.channelsLoaded && !channelsLoaded) {
@@ -2765,12 +2631,13 @@ int main(int argc, char** argv) {
         }
     };
     // PIN-Abfrage: Zweck merken, PIN prüfen (3 Fehler → 30 s Pause), danach den Zweck ausführen.
-    enum class PinPurpose : u8 { Launch, Parental, Setup, Wiiload, Transfer, WadManager };
+    enum class PinPurpose : u8 { Launch, Parental, Setup, Wiiload, Transfer, WadManager, DeleteGame };
     PinPurpose pinPurpose = PinPurpose::Launch;
     // Set further down, once the wiiload, FTP, and WAD handlers exist (the PIN flow runs them after a correct PIN).
     std::function<void()> runPendingWiiload;
     std::function<void(bool fromScene)> openTransferNow;
     std::function<void(bool fromScene)> openWadManagerNow;
+    std::function<void(bool fromScene)> openDeleteConfirmNow;
     std::string pinGameKey, pendingLaunchKey;
     nl::PinUnlock pinUnlock;  // Freigabe für den Neuversuch nach dem Preflight-Hinweis (einmal, kurz, dasselbe Spiel)
     auto launchByKey = [&](const std::string& key) {
@@ -2831,6 +2698,9 @@ int main(int argc, char** argv) {
                 break;
             case PinPurpose::WadManager:
                 if (openWadManagerNow) openWadManagerNow(fromScene);
+                break;
+            case PinPurpose::DeleteGame:
+                if (openDeleteConfirmNow) openDeleteConfirmNow(fromScene);
                 break;
         }
     };
@@ -3668,15 +3538,36 @@ int main(int argc, char** argv) {
         nl::ui::RawInput raw = input.poll();
         if (remoteKeyFrames > 0) {  // M20: KEY hält die Tasten N Bilder lang, dann zwei Bilder loslassen
             raw.held |= remoteKeyBits;
+            raw.pointerValid = false;  // Prevent simulated Dolphin IR jitter from resetting tile focus
             --remoteKeyFrames;
-        } else if (remoteKeyRelease > 0 && --remoteKeyRelease == 0) {
-            if (restartPending)
-                replyAndWait(true, "");  // Antwort muss vor dem Neustart raus sein
-            else
-                remote.reply(true, "");
+        } else if (remoteKeyRelease > 0) {
+            raw.pointerValid = false;
+            if (--remoteKeyRelease == 0) {
+                if (restartPending)
+                    replyAndWait(true, "");  // Antwort muss vor dem Neustart raus sein
+                else
+                    remote.reply(true, "");
+            }
         }
         nl::ui::InputFrame in = frame.begin(raw);
 #endif
+        if (catTarget.submitted) {
+            const std::string catName = std::string(nl::trim(*catTarget.submitted));
+            catTarget.submitted.reset();
+            if (!catName.empty()) {
+                bool ok = categories.create(catName);
+                if (ok && !pendingCategoryGameKey.empty()) ok = categories.set(catName, pendingCategoryGameKey, true);
+                if (ok && data.writable && !categoriesUnreadable &&
+                    writeText(fs, categoriesPath.c_str(), categories.toText())) {
+                    nl::log::line("NL_CAT_CREATED %s", catName.c_str());
+                    mainScene.syncDetailsCategories(pendingCategoryGameKey);
+                    mainScene.refreshFilter();
+                    mainScene.showToast(nl::ui::tr(nl::ui::Str::CategoryCreated));
+                } else {
+                    mainScene.showToast(nl::ui::tr(nl::ui::Str::CategoryCreateFail));
+                }
+            }
+        }
         pumpRemoteLog();
         if (readyReported) {
             handleRemote();
@@ -3856,6 +3747,78 @@ int main(int argc, char** argv) {
                 mainScene.refreshFilter();
                 break;
             }
+            case nl::ui::AppCommand::NewCategory: {
+                if (req.game == nullptr) break;
+                pendingCategoryGameKey = req.game->key;
+                catTarget.submitted.reset();
+                catKeyboard.setMode(nl::ui::KeyboardMode{.maxLen = 32,
+                                                         .layers = false,
+                                                         .mask = false,
+                                                         .hint = nl::ui::tr(nl::ui::Str::NewCategoryHint)});
+                scenes.push(&catKeyboard);
+                break;
+            }
+            case nl::ui::AppCommand::ToggleHidden: {
+                if (req.game == nullptr) break;
+                const std::string key = req.game->key;
+                const bool nowHidden = hiddenGames.toggle(key);
+                if (data.writable && !hiddenUnreadable && writeText(fs, hiddenPath.c_str(), hiddenGames.toText()))
+                    nl::log::line("NL_HIDDEN_SAVED %s %d", key.c_str(), nowHidden ? 1 : 0);
+                details.setHidden(nowHidden);
+                mainScene.refreshFilter();
+                mainScene.showToast(nl::ui::tr(nowHidden ? nl::ui::Str::GameHiddenToast : nl::ui::Str::GameUnhiddenToast));
+                break;
+            }
+            case nl::ui::AppCommand::PickRandom: {
+                if (const nl::Game* picked = mainScene.pickRandom(gettime()); picked != nullptr) {
+                    mainScene.showToast(picked->title);
+                }
+                break;
+            }
+            case nl::ui::AppCommand::DeleteGame: {
+                if (req.game == nullptr || !nl::canDeleteGame(*req.game)) break;
+                pendingDeleteKey = req.game->key;
+                openDeleteConfirmNow = [&](bool fromScene) {
+                    const nl::Game* target = store.findByKey(pendingDeleteKey);
+                    if (target == nullptr || !nl::canDeleteGame(*target)) {
+                        if (fromScene) pinScene.accept();
+                        return;
+                    }
+                    char body[256];
+                    std::snprintf(body, sizeof body, nl::ui::tr(nl::ui::Str::DeleteGameBody), target->title);
+                    const char* btns[2] = {nl::ui::tr(nl::ui::Str::DeleteGame), nl::ui::tr(nl::ui::Str::SavesCancel)};
+                    choiceDialog.open(nl::ui::tr(nl::ui::Str::DeleteGameTitle), body, btns,
+                                      nl::ui::AppCommand::ConfirmDeleteGame, 1);
+                    if (fromScene) pinScene.accept(&choiceDialog);
+                    else scenes.push(&choiceDialog);
+                };
+                if (parental.enabled) askPin(PinPurpose::DeleteGame, pendingDeleteKey);
+                else openDeleteConfirmNow(false);
+                break;
+            }
+            case nl::ui::AppCommand::ConfirmDeleteGame: {
+                if (choiceDialog.picked() != 0) break;
+                const nl::Game* target = store.findByKey(pendingDeleteKey);
+                if (target == nullptr || target->device >= store.devices().size()) {
+                    mainScene.showToast(nl::ui::tr(nl::ui::Str::DeleteGameFail));
+                    break;
+                }
+                const std::string root = store.devices()[target->device] + ":";
+                auto del = nl::deleteGameFiles(fs, root, *target);
+                if (!del.isOk()) {
+                    nl::log::line("NL_DELETE_FAIL %s", pendingDeleteKey.c_str());
+                    mainScene.showToast(nl::ui::tr(nl::ui::Str::DeleteGameFail));
+                    break;
+                }
+                nl::log::line("NL_DELETE_OK %s files=%d", pendingDeleteKey.c_str(), del.value());
+                scenes.remove(&details);
+                mainScene.showToast(nl::ui::tr(nl::ui::Str::DeleteGameDone));
+                if (!worker.running()) {
+                    if (!worker.start(fs, libDevices, scanRules, {}, metaPtr))
+                        nl::log::line("NL_WARN Neu-Scan nach Löschen nicht gestartet");
+                }
+                break;
+            }
             case nl::ui::AppCommand::CycleTheme:
                 ctx.themeMode = nl::nextMode(ctx.themeMode);
                 config.themeMode = ctx.themeMode;
@@ -3877,6 +3840,8 @@ int main(int argc, char** argv) {
                 ctx.themeMode = config.themeMode;
                 theme.setTarget(nl::isDarkAt(ctx.themeMode, ctx.minuteOfDay, config.darkFromMin, config.darkToMin), true);
                 if (config.themePack != appliedThemePack) applyThemePack();
+                mainScene.setHiddenGames(&hiddenGames, config.showHidden);
+                mainScene.setGridDensity(config.gridDensity);
                 mainScene.setSort(config.sortOrder, &playStats);
                 audio.setSounds(config.sounds);
                 banners.setEnabled(config.banners);

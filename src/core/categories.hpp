@@ -21,6 +21,10 @@ public:
     // Fügt hinzu (ans Ende der Kategorie, neue Kategorie ans Dateiende) oder entfernt jede Zeile des Schlüssels.
     // false, wenn es nicht geht: 64 Kategorien voll, Name oder Schlüssel nicht als Zeile darstellbar.
     bool set(std::string_view cat, std::string_view key, bool on);
+    // Creates an empty category if absent; returns false if full or invalid name.
+    bool create(std::string_view cat);
+    // Removes a category and all of its entries; returns true if the category existed.
+    bool remove(std::string_view cat);
     const std::string& toText() const { return text_; }
 
 private:

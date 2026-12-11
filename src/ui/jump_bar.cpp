@@ -41,6 +41,12 @@ Rect JumpBar::sortRect(const UiContext& ctx) const {
     return Rect{kMargin, f.y, f.x - kGap - kMargin, kFilterH};
 }
 
+Rect JumpBar::randomRect(const UiContext& ctx) const {
+    const Rect f = filterRect(ctx);
+    const float x = f.x + f.w + kGap;
+    return Rect{x, f.y, ctx.width - kMargin - x, kFilterH};
+}
+
 void JumpBar::stepFilter(int dir, SceneRequests& out) {
     const int n = target_.filterCount();
     if (n <= 0) return;
@@ -53,12 +59,13 @@ void JumpBar::update(const UiContext& ctx, const InputFrame& in, float, SceneReq
     const bool hasFilter = target_.filterCount() > 0;
     if (!hasFilter) filterRow_ = false;
     int hit = -1;
-    bool hitFilter = false, hitSort = false;
+    bool hitFilter = false, hitSort = false, hitRandom = false;
     if (in.pointerValid) {
         for (int i = 0; i < kCellCount && hit < 0; ++i)
             if (contains(cellRect(ctx, i), in.pointerX, in.pointerY)) hit = i;
         hitFilter = hasFilter && contains(filterRect(ctx), in.pointerX, in.pointerY);
         hitSort = contains(sortRect(ctx), in.pointerX, in.pointerY);
+        hitRandom = contains(randomRect(ctx), in.pointerX, in.pointerY);
         if (in.pointerMoved) {
             if (hit >= 0) {
                 focus_ = hit;
@@ -98,6 +105,13 @@ void JumpBar::update(const UiContext& ctx, const InputFrame& in, float, SceneReq
         out.sound = UiSound::Confirm;
         return;
     }
+    // M36: + (R) or A on the Random pill picks a random game from the active view.
+    if (in.pressed(Action::NextConsole) || (in.pressed(Action::Confirm) && hitRandom)) {
+        out.command = AppCommand::PickRandom;
+        out.pop = true;
+        out.sound = UiSound::Confirm;
+        return;
+    }
     const bool pointerOff = in.pointerValid && hit < 0 && !hitFilter && !keysSincePointerMove_;
     if (in.pressed(Action::Confirm) && !pointerOff) {
         if (filterRow_) {
@@ -133,6 +147,14 @@ void JumpBar::draw(const UiContext& ctx, gfx::DrawList& dl) {
         const Rect r = sortRect(ctx);
         gfx::wiiButton(dl, s, r, r.h * 0.5f, t.bar, t.barBorder, false, t.accent);
         gfx::drawTextEllipsis(dl, f, r.x + 12, r.y + r.h / 2 + (f.ascent - f.descent) / 2, r.w - 20, sort.c_str(), t.text);
+    }
+    {
+        const Rect r = randomRect(ctx);
+        gfx::wiiButton(dl, s, r, r.h * 0.5f, t.bar, t.barBorder, false, t.accent);
+        const std::string rnd = std::string("+ ") + tr(Str::RandomGame);
+        const float w = gfx::measureText(f, rnd.c_str());
+        const float x = w < r.w - 16 ? r.x + (r.w - w) / 2 : r.x + 8;
+        gfx::drawTextEllipsis(dl, f, x, r.y + r.h / 2 + (f.ascent - f.descent) / 2, r.w - 16, rnd.c_str(), t.text);
     }
     for (int i = 0; i < kCellCount; ++i) {
         const Rect r = cellRect(ctx, i);

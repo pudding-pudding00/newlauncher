@@ -137,4 +137,40 @@ bool Categories::set(std::string_view cat, std::string_view key, bool on) {
     return true;
 }
 
+bool Categories::create(std::string_view cat) {
+    if (std::find(names_.begin(), names_.end(), cat) != names_.end()) return true;
+    if (names_.size() >= kMaxCategories || !printable(cat) || cat.find_first_of("[]") != std::string_view::npos)
+        return false;
+    const std::string eol = text_.find("\r\n") != std::string::npos ? "\r\n" : "\n";
+    std::string out = text_;
+    if (!out.empty() && out.back() != '\n') out += eol;
+    if (!out.empty()) out += eol;
+    out.append("[").append(cat).append("]").append(eol);
+    text_ = std::move(out);
+    reparse();
+    return true;
+}
+
+bool Categories::remove(std::string_view cat) {
+    if (std::find(names_.begin(), names_.end(), cat) == names_.end()) return false;
+    const std::string_view text(text_);
+    const std::vector<Line> lines = splitLines(text);
+    std::string out;
+    bool inCat = false;
+    for (const Line& l : lines) {
+        const std::string_view line = text.substr(l.begin, l.end - l.begin);
+        std::string_view name;
+        if (headerOf(line, name)) {
+            inCat = (name == cat);
+            if (inCat) continue;
+        } else if (inCat) {
+            continue;
+        }
+        out.append(text.substr(l.begin, l.next - l.begin));
+    }
+    text_ = std::move(out);
+    reparse();
+    return true;
+}
+
 }  // namespace nl

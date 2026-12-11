@@ -48,6 +48,11 @@ const char* appCommandName(AppCommand c) {
         case AppCommand::LaunchHomebrew: return "launch_homebrew";
         case AppCommand::UninstallHomebrew: return "uninstall_homebrew";
         case AppCommand::ConfirmPriiloaderMigrate: return "confirm_priiloader_migrate";
+        case AppCommand::ToggleHidden: return "toggle_hidden";
+        case AppCommand::NewCategory: return "new_category";
+        case AppCommand::PickRandom: return "pick_random";
+        case AppCommand::DeleteGame: return "delete_game";
+        case AppCommand::ConfirmDeleteGame: return "confirm_delete_game";
         case AppCommand::SettingsChanged: return "settings_changed";
         case AppCommand::SaveSettings: return "save_settings";
         case AppCommand::Rescan: return "rescan";

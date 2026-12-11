@@ -98,6 +98,11 @@ enum class AppCommand : u8 {
     LaunchHomebrew,   // launch selected app from HomebrewScene
     UninstallHomebrew,  // delete selected app folder from HomebrewScene after confirmation
     ConfirmPriiloaderMigrate,  // startup ChoiceDialog: 0 = migrate Priiloader main.bin to forwarder
+    ToggleHidden,       // M36: hide/unhide game from DetailsScene
+    NewCategory,        // M36: open keyboard to create a new category and assign game
+    PickRandom,         // M36: pick a random game from the active filtered grid
+    DeleteGame,         // M36: request PIN-protected deletion of file-based game from DetailsScene
+    ConfirmDeleteGame,  // M36: confirmation ChoiceDialog for deleting game files
 };
 const char* appCommandName(AppCommand c);
 

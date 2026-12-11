@@ -27,6 +27,10 @@ enum class CloudProviderId : u8 { None, Drive, OneDrive, Dropbox };
 enum class WiiloadMode : u8 { Off, Confirm, Auto };
 std::string_view wiiloadModeName(WiiloadMode m);
 
+// M36: main library view density ([ui] view = compact|normal|large|list).
+enum class GridDensity : u8 { Compact, Normal, Large, List };
+std::string_view gridDensityName(GridDensity d);
+
 // "none" | "drive" | "onedrive" (config.ini, Log, Konto-Präfix)
 std::string_view providerName(CloudProviderId id);
 
@@ -41,6 +45,7 @@ struct Config {
     Language language = Language::Auto;
     LibraryDevice library = LibraryDevice::Usb;  // Alt-Schlüssel [general] library; gilt bis M12 Task 6 für den Start
     SortOrder sortOrder = SortOrder::Title;      // [library] sort = title|year|recent|most (M17)
+    bool showHidden = false;                     // [library] show_hidden = 0|1 (M36)
     LibraryRules libraryRules;                   // [library] sources, [paths], [extensions] (Spec v2 5.2–5.4)
     int usbTimeoutSec = 15;
     ThemeMode themeMode = ThemeMode::Light;
@@ -50,6 +55,7 @@ struct Config {
     int musicVolume = 60;
     bool sounds = true;
     bool banners = true;  // [ui] banners: Kanal-/GC-Banner in der Detailansicht (M18)
+    GridDensity gridDensity = GridDensity::Normal;  // [ui] view = compact|normal|large|list (M36)
     std::string coverRegion = "auto";
     CoverStorage coverStorage = CoverStorage::Sd;  // [covers] storage = sd|device (M24): Ort der Cover
     bool coverAuto = true;  // [covers] auto: fehlende Cover nach dem Scan selbst laden (M21)

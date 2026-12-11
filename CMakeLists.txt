@@ -47,6 +47,8 @@ add_library(nl_core STATIC
     src/core/theme.cpp
     src/core/theme_file.cpp
     src/core/categories.cpp
+    src/core/hidden_games.cpp
+    src/core/game_manage.cpp
     src/core/game_filter.cpp
     src/core/play_stats.cpp
     src/core/sha256.cpp
@@ -454,6 +456,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "NintendoWii")
         src/platform/save_worker.cpp
         src/platform/cloud_worker.cpp
         src/platform/device_key.cpp
+        src/app/app_fs.cpp
         src/app/cover_service.cpp
         src/app/banner_service.cpp
         src/gfx/renderer.cpp

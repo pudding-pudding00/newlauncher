@@ -68,6 +68,7 @@ void BannerService::freeFrame() {
     stopSound();
     textures_.release();
     quads_.clear();
+    texts_.clear();
     player_.reset(nullptr, nullptr);
     animTicks_ = 0;
     start_.reset();
@@ -98,9 +99,10 @@ void BannerService::takeChannel(ChannelBanner& banner, const BannerPlan& plan) {
     std::vector<PaneState> state = initialState(layout_);
     player_.apply(layout_, state);
     quads_ = buildQuads(layout_, state);
+    texts_ = buildTexts(layout_, state);
     u32 pictures = 0;
     for (const LytPane& p : layout_.panes) pictures += p.isPicture ? 1 : 0;
-    frame_ = ui::BannerFrame{layout_.width, layout_.height, quads_};
+    frame_ = ui::BannerFrame{layout_.width, layout_.height, quads_, texts_};
     haveFrame_ = true;
     log::line("NL_BANNER panes=%u/%u skipped=%u tex=%u bytes=%u", static_cast<unsigned>(pictures),
               static_cast<unsigned>(layout_.panes.size()), static_cast<unsigned>(layout_.skipped),
@@ -138,7 +140,9 @@ void BannerService::animate() {
     std::vector<PaneState> state = initialState(layout_);
     player_.apply(layout_, state);
     quads_ = buildQuads(layout_, state);
+    texts_ = buildTexts(layout_, state);
     frame_.quads = quads_;
+    frame_.texts = texts_;
 }
 
 void BannerService::setEnabled(bool on) {

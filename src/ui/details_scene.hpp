@@ -33,9 +33,14 @@ public:
     static constexpr int kFocusCheats = 3;  // Zeile „Cheats“ über den Knöpfen (Wii, GC; M15)
     static constexpr int kFocusCategories = 4;  // Zeile „Kategorien“ direkt über den Knöpfen (M17)
     static constexpr int kFocusSave = 5;  // Zeile „Spielstand“ rechts neben „Cheats“ bzw. der Startmethode (M26)
+    static constexpr int kFocusHide = 6;  // M36: Spiel ausblenden / einblenden
+    static constexpr int kFocusDelete = 7;  // M36: Spieldatei löschen (PIN-geschützt)
     // Spielstand-Zeile fürs geöffnete Spiel ein/aus (main kennt den Speicherort); open() setzt sie zurück.
     void setHasSave(bool hasSave);
-    // Kategorien mit Häkchen fürs geöffnete Spiel; leer = keine Zeile. Die Auswahl bleibt, solange sie gültig ist.
+    void setHidden(bool hidden) { hidden_ = hidden; }
+    void setCanDelete(bool canDelete) { canDelete_ = canDelete; }
+    void setAllowManage(bool allow) { allowManage_ = allow; }  // enables "+ New Category" and Hide/Unhide row
+    // Kategorien mit Häkchen fürs geöffnete Spiel; leer = keine Zeile (außer allowManage_).
     void setCategories(std::vector<std::string> names, std::vector<bool> checked);
     int categoryIndex() const { return catIndex_; }
     bool categoryChecked(int i) const {
@@ -53,6 +58,8 @@ public:
     gfx::Rect coverRect() const;
     gfx::Rect buttonRect(const UiContext& ctx, int index) const;
     gfx::Rect saveRect(const UiContext& ctx) const;
+    gfx::Rect hideRect(const UiContext& ctx) const;
+    gfx::Rect deleteRect(const UiContext& ctx) const;
 
 private:
     std::string key_, title_, description_, path_, device_;
@@ -71,6 +78,9 @@ private:
     bool hasN64_ = false;
     bool hasCheats_ = false;  // Wii/GC
     bool hasSave_ = false;    // M26
+    bool hidden_ = false;     // M36
+    bool canDelete_ = false;  // M36
+    bool allowManage_ = false;  // M36
     N64Decision n64_{};
     int choice_ = 0;
     char method_[96] = "";
@@ -82,7 +92,8 @@ private:
     bool choiceAllowed(int c) const;
     gfx::Rect cheatsRect(const UiContext& ctx) const;  // auch Zeile der N64-Startmethode
     gfx::Rect categoriesRect(const UiContext& ctx) const;
-    bool hasCategories() const { return !catNames_.empty(); }
+    bool hasCategories() const { return !catNames_.empty() || allowManage_; }
+    int categorySlotCount() const { return static_cast<int>(catNames_.size()) + (allowManage_ ? 1 : 0); }
     int upperRowFocus() const;  // Cheats bzw. Startmethode bzw. Spielstand, sonst -1
     void refreshN64Text();
 };

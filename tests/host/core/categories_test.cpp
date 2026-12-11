@@ -65,3 +65,22 @@ TEST_CASE("Categories: gleichnamige Abschnitte werden zusammengefasst") {
     c.set("Party", "SMNP01", false);
     CHECK(c.toText() == "[Party]\n[Retro]\n[Party]\n");
 }
+
+TEST_CASE("Categories: create and remove categories") {
+    Categories c = Categories::fromText("[Party]\nRMCP01\n");
+    CHECK(c.create("Favorites2"));
+    CHECK(c.names().size() == 2);
+    CHECK(c.names()[1] == "Favorites2");
+    CHECK(c.create("Favorites2"));  // idempotent
+    CHECK(c.names().size() == 2);
+    CHECK_FALSE(c.create(""));
+    CHECK_FALSE(c.create("Bad[Name]"));
+    CHECK(c.set("Favorites2", "SMNP01", true));
+    CHECK(c.contains("Favorites2", "SMNP01"));
+    CHECK(c.remove("Party"));
+    CHECK_FALSE(c.contains("Party", "RMCP01"));
+    REQUIRE(c.names().size() == 1);
+    CHECK(c.names()[0] == "Favorites2");
+    CHECK(c.contains("Favorites2", "SMNP01"));
+    CHECK_FALSE(c.remove("Missing"));
+}

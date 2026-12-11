@@ -67,8 +67,22 @@ std::span<const Game* const> gamesFor(const Library& lib, const BarEntry& e, std
     return scratch.first(n);
 }
 
-GridMetrics gridMetrics(float logicalWidth, float coverAspect) {
-    GridMetrics m = logicalWidth >= 854.0f ? GridMetrics{128, 179, 4, 33, 48, 60, 6} : GridMetrics{99, 139, 4, 13, 48, 60, 6};  // M24
+GridMetrics gridMetrics(float logicalWidth, float coverAspect, GridDensity density) {
+    const bool wide = logicalWidth >= 854.0f;
+    GridMetrics m{};
+    switch (density) {
+        case GridDensity::Compact:
+            m = wide ? GridMetrics{96, 134, 4, 27, 48, 60, 8} : GridMetrics{73, 102, 4, 12, 48, 60, 8};
+            break;
+        case GridDensity::Large:
+            m = wide ? GridMetrics{185, 259, 8, 45, 48, 60, 4} : GridMetrics{144, 202, 8, 20, 48, 60, 4};
+            break;
+        case GridDensity::List:
+            return wide ? GridMetrics{782, 44, 4, 36, 48, 60, 1} : GridMetrics{608, 44, 4, 16, 48, 60, 1};
+        case GridDensity::Normal:
+            m = wide ? GridMetrics{128, 179, 4, 33, 48, 60, 6} : GridMetrics{99, 139, 4, 13, 48, 60, 6};  // M24
+            break;
+    }
     // Die 5:7-Höhe ist die Grundform; andere Formate skalieren sie (quer 10:7 → halbe Höhe).
     if (coverAspect > 0.0f) m.tileH = std::round(m.tileH * (5.0f / 7.0f) / coverAspect);
     return m;

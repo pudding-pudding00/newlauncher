@@ -171,11 +171,21 @@ TEST_CASE("Wii-Disc-Datei: WBFS-Sonderfälle") {
         REQUIRE(src.value()->read((u64{1} << 18) - 0x20, out).isOk());
         CHECK(std::equal(out.begin(), out.end(), disc.begin() + (1 << 18) - 0x20));
     }
-    SUBCASE("geteilte Datei wird nicht unterstützt") {
-        fs.addFile("sd:/a.wbf1", std::vector<u8>(16, 0));
-        auto split = openWiiDiscFile(fs, "sd:/a.wbfs");
-        REQUIRE_FALSE(split.isOk());
-        CHECK(split.error().code == ErrorCode::Unsupported);
+    SUBCASE("geteilte Datei (.wbf1/.wbf2) liest opening.bnr nahtlos über Teile") {
+        const std::vector<u8> bnr = bnrBytes(0x8800);
+        const std::vector<u8> fullDisc = wiiDiscImage(specWithBnr(bnr));
+        const std::vector<u8> fullWbfs = wbfsFileFromDisc(fullDisc, 18, {3, 1, 2});
+        const std::size_t split1 = fullWbfs.size() / 3;
+        const std::size_t split2 = (fullWbfs.size() * 2) / 3;
+        MemFileSystem sfs;
+        sfs.addFile("sd:/wbfs/Split/RTSE01.wbfs", std::vector<u8>(fullWbfs.begin(), fullWbfs.begin() + static_cast<std::ptrdiff_t>(split1)));
+        sfs.addFile("sd:/wbfs/Split/RTSE01.wbf1", std::vector<u8>(fullWbfs.begin() + static_cast<std::ptrdiff_t>(split1), fullWbfs.begin() + static_cast<std::ptrdiff_t>(split2)));
+        sfs.addFile("sd:/wbfs/Split/RTSE01.wbf2", std::vector<u8>(fullWbfs.begin() + static_cast<std::ptrdiff_t>(split2), fullWbfs.end()));
+        auto split = openWiiDiscFile(sfs, "sd:/wbfs/Split/RTSE01.wbfs");
+        REQUIRE(split.isOk());
+        auto got = readWiiOpeningBnr(*split.value(), testDecrypt);
+        REQUIRE(got.isOk());
+        CHECK(got.value() == bnr);
     }
     SUBCASE("kaputter Kopf") {
         std::vector<u8> bad = wbfsFileFromDisc(disc, 18, {1, 2, 3});

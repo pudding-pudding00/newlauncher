@@ -19,8 +19,10 @@ enum class SettingRow : u8 {
     Volume,
     Sounds,
     Banners,  // [ui] banners (M18)
+    GridView,  // [ui] view: compact|normal|large|list (M36)
     Library,
     Sort,  // Sortierung der Konsolenleisten (M17)
+    ShowHidden,  // [library] show_hidden (M36)
     CoverRegion,
     CoverAuto,
     CoverStorage,  // [covers] storage (M24)  // [covers] auto (M21)

@@ -55,10 +55,11 @@ TEST_CASE("brlyt: Größe, Texturen, Materialien und Panes") {
     CHECK_FALSE(l.panes[2].isPicture);
 }
 
-TEST_CASE("brlyt: txt1 wird übersprungen und gezählt") {
+TEST_CASE("brlyt: txt1 wird als Text-Pane gelesen statt übersprungen") {
     auto r = parseBrlyt(sample());
     REQUIRE(r.isOk());
-    CHECK(r.value().skipped == 1);
+    CHECK(r.value().skipped == 0);
+    CHECK(r.value().panes[2].isText);
 }
 
 TEST_CASE("brlyt: unbekannter Abschnitt wird übersprungen, Kinder bleiben am richtigen Eltern-Pane") {
@@ -121,4 +122,96 @@ TEST_CASE("brlyt: Texturname über 255 Zeichen wird abgelehnt") {
     test::PaneSpec root = test::pane("pan1", "root", 0, 0, 608, 456);
     CHECK_FALSE(parseBrlyt(test::buildBrlyt(608, 456, {std::string(300, 't')}, {}, {root})).isOk());
     CHECK(parseBrlyt(test::buildBrlyt(608, 456, {std::string(255, 't')}, {}, {root})).isOk());
+}
+
+#include "core/banner_scene.hpp"
+
+TEST_CASE("brlyt: wnd1 content quad and txt1 UTF-16BE text parsing") {
+    // Start from a minimal valid BRLYT with 1 texture & 1 material and append full wnd1 and txt1 sections.
+    std::vector<u8> buf = test::buildBrlyt(608, 456, {"bg.tpl"}, {MatSpec{"m", {0}, {}, {}}}, {});
+    auto pushBe16 = [](std::vector<u8>& v, u16 x) {
+        v.push_back(static_cast<u8>(x >> 8));
+        v.push_back(static_cast<u8>(x & 0xFF));
+    };
+    auto pushBe32 = [](std::vector<u8>& v, u32 x) {
+        v.push_back(static_cast<u8>(x >> 24));
+        v.push_back(static_cast<u8>(x >> 16));
+        v.push_back(static_cast<u8>(x >> 8));
+        v.push_back(static_cast<u8>(x & 0xFF));
+    };
+    auto pushF32 = [&](std::vector<u8>& v, float f) { pushBe32(v, std::bit_cast<u32>(f)); };
+    auto makePaneHeader = [&](const char* magic, const char* name, float w, float h) {
+        std::vector<u8> s(0x4C, 0);
+        std::memcpy(s.data(), magic, 4);
+        s[8] = 1;  // visible
+        s[9] = 4;  // center origin
+        s[10] = 255;
+        std::memcpy(s.data() + 0x0C, name, std::min<std::size_t>(std::strlen(name), 16));
+        // scale = (1, 1) at 0x3C, size = (w, h) at 0x44
+        auto putF = [&](std::size_t at, float f) {
+            const u32 bits = std::bit_cast<u32>(f);
+            s[at] = static_cast<u8>(bits >> 24);
+            s[at + 1] = static_cast<u8>(bits >> 16);
+            s[at + 2] = static_cast<u8>(bits >> 8);
+            s[at + 3] = static_cast<u8>(bits & 0xFF);
+        };
+        putF(0x3C, 1.0f);
+        putF(0x40, 1.0f);
+        putF(0x44, w);
+        putF(0x48, h);
+        return s;
+    };
+
+    // Build wnd1 section with content block at 0x68
+    std::vector<u8> wnd = makePaneHeader("wnd1", "win", 200.0f, 100.0f);
+    for (int i = 0; i < 4; ++i) pushF32(wnd, 0.0f);  // inflation
+    wnd.push_back(0); wnd.push_back(0); pushBe16(wnd, 0);  // frameCount, flags, pad
+    pushBe32(wnd, 0x68);  // contentOffset
+    pushBe32(wnd, 0);     // frameTableOffset
+    // Content block at 0x68: 4 RGBA colors, u16 mat=0, u8 uvSets=0, pad
+    for (int i = 0; i < 4; ++i) { wnd.push_back(200); wnd.push_back(210); wnd.push_back(220); wnd.push_back(255); }
+    pushBe16(wnd, 0);
+    wnd.push_back(0); wnd.push_back(0);
+    test::putBe32(wnd, 4, static_cast<u32>(wnd.size()));
+
+    // Build txt1 section with UTF-16BE "Rivo" at 0x74
+    std::vector<u8> txt = makePaneHeader("txt1", "label", 160.0f, 32.0f);
+    pushBe16(txt, 10);  // maxBytes
+    pushBe16(txt, 10);  // textBytes ("Rivo\0" = 5 * 2)
+    pushBe16(txt, 0);   // material
+    pushBe16(txt, 0);   // fontIdx
+    txt.push_back(4); txt.push_back(1); pushBe16(txt, 0);  // textOrigin, lineAlign, pad
+    pushBe32(txt, 0x74);  // textOffset
+    txt.push_back(10); txt.push_back(20); txt.push_back(30); txt.push_back(255);  // topColor
+    txt.push_back(10); txt.push_back(20); txt.push_back(30); txt.push_back(255);  // bottomColor
+    pushF32(txt, 18.0f); pushF32(txt, 22.0f); pushF32(txt, 0.0f); pushF32(txt, 0.0f);
+    for (u16 ch : {u16{'R'}, u16{'i'}, u16{'v'}, u16{'o'}, u16{0}}) pushBe16(txt, ch);
+    test::putBe32(txt, 4, static_cast<u32>(txt.size()));
+
+    buf.insert(buf.end(), wnd.begin(), wnd.end());
+    buf.insert(buf.end(), txt.begin(), txt.end());
+    test::putBe32(buf, 8, static_cast<u32>(buf.size()));
+    const u16 secCount = static_cast<u16>((buf[0x0E] << 8) | buf[0x0F]);
+    buf[0x0E] = static_cast<u8>((secCount + 2) >> 8);
+    buf[0x0F] = static_cast<u8>((secCount + 2) & 0xFF);
+
+    auto r = parseBrlyt(buf);
+    REQUIRE(r.isOk());
+    const Layout& l = r.value();
+    CHECK(l.skipped == 0);
+    REQUIRE(l.panes.size() == 2);
+    CHECK(l.panes[0].isPicture);
+    CHECK(l.panes[0].material == 0);
+    CHECK(l.panes[1].isText);
+    CHECK(l.panes[1].text == "Rivo");
+    CHECK(l.panes[1].textSize == 22.0f);
+
+    const auto state = initialState(l);
+    const auto quads = buildQuads(l, state);
+    REQUIRE(quads.size() == 1);
+    CHECK(quads[0].texIndex == 0);
+    const auto texts = buildTexts(l, state);
+    REQUIRE(texts.size() == 1);
+    CHECK(texts[0].text == "Rivo");
+    CHECK(texts[0].color == Rgba{10, 20, 30, 255});
 }
